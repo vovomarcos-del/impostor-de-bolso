@@ -2414,8 +2414,7 @@ function newRound(ids, settings) {
   const cats = settings.cats.length ? settings.cats : Object.keys(CATS);
   const cat = pick(cats);
   const word = pick(CATS[cat]);
-  const nImp = Math.min(settings.imps, Math.max(1, Math.floor((ids.length - 1) / 2)));
-  const impostors = shuffle(ids).slice(0, nImp);
+  const impostors = [pick(ids)]; // sempre 1 impostor
   const starter = pick(ids);
   return { cat, word, impostors, starter };
 }
@@ -2463,19 +2462,18 @@ function settingsHTML(s) {
   <div class="chips">${Object.keys(CATS).map(c => `<label class="chip"><input type="checkbox" value="${esc(c)}" ${s.cats.includes(c) ? "checked" : ""}>${esc(c)}</label>`).join("")}</div>
   <p class="note" style="text-align:left">Nenhuma marcada = todas.</p>
   <div class="row">
-    <label>Impostores<select id="sImp"><option value="1">1</option><option value="2">2</option><option value="3">3</option></select></label>
     <label>Tempo de conversa<select id="sSecs"><option value="0">Sem relógio</option><option value="120">2 min</option><option value="180">3 min</option><option value="300">5 min</option></select></label>
   </div>
   <label class="toggle">Impostor vê a categoria<input type="checkbox" id="sHint" ${s.hint ? "checked" : ""}></label>`;
 }
 function bindSettings(s) {
-  $("#sImp").value = String(s.imps); $("#sSecs").value = String(s.secs);
+  $("#sSecs").value = String(s.secs);
   const read = () => {
     s.cats = [...document.querySelectorAll(".chips input:checked")].map(i => i.value);
-    s.imps = +$("#sImp").value; s.secs = +$("#sSecs").value; s.hint = $("#sHint").checked;
+    s.secs = +$("#sSecs").value; s.hint = $("#sHint").checked;
     store.set("settings", s);
   };
-  app.querySelectorAll(".chips input,#sImp,#sSecs,#sHint").forEach(e => e.onchange = read);
+  app.querySelectorAll(".chips input,#sSecs,#sHint").forEach(e => e.onchange = read);
   return read;
 }
 
