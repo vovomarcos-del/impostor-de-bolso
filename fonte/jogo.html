@@ -63,11 +63,25 @@ label{font-weight:800;display:grid;gap:6px}
 .toggle input{width:52px;min-height:30px;height:30px;accent-color:var(--acc)}
 .qr{background:#fff;border-radius:18px;padding:12px;width:min(64vw,240px);margin:0 auto}.qr svg{display:block;width:100%;height:auto}
 .players .pill{background:var(--line);font-size:13px}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;box-shadow:none;border:3px solid transparent;font-size:16px;color:#14213d}
+.sw button.on{border-color:#fff;outline:3px solid var(--acc)}
+.sw button:disabled{opacity:.25}
+body.rk main{padding-right:84px}
+#rank{position:fixed;right:8px;top:64px;width:68px;max-height:calc(100vh - 80px);overflow:auto;background:#140b28ee;border:2px solid var(--line);border-radius:18px;padding:8px 6px;display:grid;gap:6px;z-index:5}
+#rank[hidden]{display:none}
+#rank p{margin:0;text-align:center;font:700 12px Nunito,sans-serif;color:var(--mute)}
+#rank div{display:grid;justify-items:center;gap:1px;padding:4px 0;border-radius:12px}
+#rank div.me{background:var(--card)}
+#rank .av{width:32px;height:32px;font-size:15px}
+#rank b{font:700 17px/1 Fredoka,sans-serif}
+#rank small{font-size:11px;color:var(--mute);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pill{display:inline-block;background:var(--card);border-radius:999px;padding:4px 12px;font-weight:800;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
+<aside id="rank" hidden aria-label="Ranking de pontos"></aside>
 <main id="app"><div class="hero"><h1>Impostor de Bolso</h1><p class="mute">Carregando…</p></div></main>
 
 <!--LIBS-->
@@ -84,7 +98,8 @@ const CATS = {
   "Festas e datas": ["Natal","Carnaval","Festa junina","Ano-novo","Páscoa","Aniversário","Casamento","Formatura","Chá de bebê","Halloween","Dia das Mães","Churrasco de domingo","Réveillon na praia","Festa do pijama","Bodas de ouro","Dia dos Namorados"],
 };
 const MAX = 10, MIN = 3;
-const COLORS = ["#8fe3ff","#ffd166","#ff8fab","#b5f2a0","#c9a7ff","#ffb38a","#7ef0d2","#f6f08a","#a7c7ff","#ffa3e3"];
+const COLORS = ["#4cc9f0","#ffd166","#ff8fab","#8ce99a","#b197fc","#ffa94d","#63e6be","#e9ff70","#ffffff","#ff6b6b"];
+const CNAMES = ["Azul","Amarelo","Rosa","Verde","Roxo","Laranja","Turquesa","Limão","Branco","Vermelho"];
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -97,6 +112,19 @@ const vibe = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {
 const av = (name, i) => `<span class="av" style="background:${COLORS[i % COLORS.length]}">${esc((name || "?").trim()[0] || "?").toUpperCase()}</span>`;
 
 const MASK = `<img class="logo" src="logo.jpg" alt="Espião de chapéu e óculos escuros">`;
+
+/* ---------- ranking fixo à direita ---------- */
+let RANK = null; // { rows: [{name, pts, c, me}] } ou null
+function paintRank() {
+  const el = $("#rank");
+  if (!RANK || !RANK.rows.length) { el.hidden = true; document.body.classList.remove("rk"); return; }
+  const rows = RANK.rows.slice().sort((a, b) => b.pts - a.pts);
+  el.innerHTML = `<p>Ranking</p>` + rows.map(r => `<div class="${r.me ? "me" : ""}">${av(r.name, r.c)}<b>${r.pts}</b><small>${esc(r.name)}</small></div>`).join("");
+  el.hidden = false; document.body.classList.add("rk");
+}
+function swatches(cur, taken) {
+  return `<div class="sw" role="radiogroup" aria-label="Sua cor">${COLORS.map((c, i) => `<button type="button" data-c="${i}" class="${i === cur ? "on" : ""}" style="background:${c}" aria-label="${CNAMES[i]}" ${taken && taken.includes(i) && i !== cur ? "disabled" : ""}>${i === cur ? "✓" : ""}</button>`).join("")}</div>`;
+}
 
 /* ---------- regras da rodada (iguais nos dois modos) ---------- */
 function newRound(ids, settings) {
@@ -120,18 +148,22 @@ const defaultSettings = () => store.get("settings", { cats: [], imps: 1, hint: t
    TELA INICIAL
    ====================================================== */
 function home(msg) {
-  stopTimer();
+  stopTimer(); RANK = null; paintRank();
   app.innerHTML = `
   <div class="hero">${MASK}<h1>Impostor de Bolso</h1>
   <p class="mute">Todo mundo recebe a mesma palavra secreta. O impostor não. Descubra quem está blefando.</p></div>
   ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
   <div class="panel">
     <label>Seu nome<input id="nm" maxlength="14" placeholder="Ex.: Marcos" autocomplete="nickname"></label>
+    <div style="display:grid;gap:6px"><b>Sua cor</b><div id="hsw"></div></div>
     <div class="row"><button id="bHost">Criar sala</button><button id="bJoin" class="ice">Entrar com código</button></div>
   </div>
   <button id="bLocal" class="alt">Jogar passando um celular só</button>
   <p class="note">Sala online: até ${MAX} pessoas, cada uma no seu celular, com internet.<br>Um celular só: funciona sem internet.</p>`;
   const nm = $("#nm"); nm.value = store.get("name", "");
+  let col = store.get("color", 0);
+  const drawSw = () => { $("#hsw").innerHTML = swatches(col); $("#hsw").querySelectorAll("button").forEach(b => b.onclick = () => { col = +b.dataset.c; store.set("color", col); drawSw(); }); };
+  drawSw();
   const need = () => { const v = nm.value.trim(); if (!v) { nm.focus(); nm.placeholder = "Digite seu nome primeiro"; return null; } store.set("name", v); return v; };
   $("#bHost").onclick = () => { const n = need(); if (n) Host.start(n); };
   $("#bJoin").onclick = () => { const n = need(); if (n) joinScreen(n); };
@@ -228,7 +260,7 @@ function choiceWins(choices) {
 function boardHTML(rows, title) {
   if (!rows.length) return "";
   const s = rows.slice().sort((a, b) => b.pts - a.pts);
-  return `<div class="panel"><h3>${esc(title || "Placar")}</h3><ul class="players">${s.map((p, i) => `<li>${av(p.name, i)}${esc(p.name)}${p.gain ? ` <span class="pill" style="background:var(--gold);color:#14213d">+${p.gain}</span>` : ""}<b style="margin-left:auto;font:700 22px Fredoka,sans-serif">${p.pts}</b></li>`).join("")}</ul></div>`;
+  return `<div class="panel"><h3>${esc(title || "Placar")}</h3><ul class="players">${s.map((p, i) => `<li>${av(p.name, p.c ?? i)}${esc(p.name)}${p.gain ? ` <span class="pill" style="background:var(--gold);color:#14213d">+${p.gain}</span>` : ""}<b style="margin-left:auto;font:700 22px Fredoka,sans-serif">${p.pts}</b></li>`).join("")}</ul></div>`;
 }
 function orderHTML(order, names, talk) {
   return `<div class="panel"><h3>Ordem de fala${talk > 1 ? ` <span class="pill">volta ${talk}</span>` : ""}</h3>
@@ -263,9 +295,10 @@ const Local = {
   names: store.get("localNames", []),
   pts: store.get("localPts", {}),
   s: defaultSettings(),
-  rows(gain) { return this.names.map((n, i) => ({ name: n, pts: this.pts[n] || 0, gain: gain ? gain[String(i)] : 0 })); },
+  rows(gain) { return this.names.map((n, i) => ({ name: n, pts: this.pts[n] || 0, c: i, gain: gain ? gain[String(i)] : 0 })); },
+  rank() { RANK = { rows: this.rows() }; paintRank(); },
   setup() {
-    stopTimer();
+    stopTimer(); RANK = null; paintRank();
     const L = this;
     const hasPts = L.names.some(n => L.pts[n]);
     scrollTo(0, 0);
@@ -291,6 +324,7 @@ const Local = {
   },
   ids() { return this.names.map((_, i) => String(i)); },
   start() {
+    this.rank();
     this.round = newRound(this.ids(), this.s);
     this.talkN = 0;
     this.turn = 0;
@@ -373,6 +407,7 @@ const Local = {
     const sc = score(r, L.votes, ids);
     ids.forEach(id => { const n = L.names[+id]; L.pts[n] = (L.pts[n] || 0) + sc.gain[id]; });
     store.set("localPts", L.pts);
+    L.rank();
     const names = Object.fromEntries(L.names.map((n, i) => [String(i), n]));
     app.innerHTML = resultHTML({ ...r, ...sc }, names) + boardHTML(L.rows(sc.gain)) +
       `<button id="again">Nova rodada</button><button class="alt" id="setup">Mudar jogadores</button>`;
@@ -399,7 +434,7 @@ const Host = {
   start(name) {
     if (noPeer()) return;
     const H = this;
-    Object.assign(H, { name, s: defaultSettings(), players: [{ id: "host", name, pts: 0 }], conns: {}, phase: "lobby", round: null, votes: {}, choices: {}, result: null, endAt: 0, n: 0, talk: 0, order: [] });
+    Object.assign(H, { name, s: defaultSettings(), players: [{ id: "host", name, pts: 0, c: store.get("color", 0) }], ready: {}, conns: {}, phase: "lobby", round: null, votes: {}, choices: {}, result: null, endAt: 0, n: 0, talk: 0, order: [] });
     H.code = makeCode();
     app.innerHTML = `<div class="hero">${MASK}<p class="mute">Criando sala…</p></div>`;
     H.peer = new Peer(PREFIX + H.code, peerOpts());
@@ -417,6 +452,16 @@ const Host = {
     c.on("error", () => H.drop(c.peer));
   },
   has(id) { return this.players.some(p => p.id === id); },
+  freeColor(want) {
+    const used = this.players.map(p => p.c);
+    if (want >= 0 && want < COLORS.length && !used.includes(want)) return want;
+    return COLORS.findIndex((_, i) => !used.includes(i));
+  },
+  setColor(id, c) {
+    const p = this.players.find(p => p.id === id);
+    if (!p || !(c >= 0 && c < COLORS.length) || this.players.some(o => o !== p && o.c === c)) return;
+    p.c = c; if (id === "host") store.set("color", c); this.sync();
+  },
   onMsg(c, m) {
     const H = this;
     if (!m || typeof m !== "object") return;
@@ -432,10 +477,12 @@ const Host = {
       if (H.phase !== "lobby") { c.send({ t: "deny", why: "A rodada já começou. Espere acabar e entre de novo." }); setTimeout(() => c.close(), 500); return; }
       if (H.players.length >= MAX) { c.send({ t: "deny", why: "A sala está cheia (" + MAX + " pessoas)." }); setTimeout(() => c.close(), 500); return; }
       let final = nm, k = 2; while (H.players.some(p => p.name.toLowerCase() === final.toLowerCase())) final = nm + " " + k++;
-      H.conns[c.peer] = c; H.players.push({ id: c.peer, name: final, key: String(m.key || ""), pts: 0 });
+      H.conns[c.peer] = c; H.players.push({ id: c.peer, name: final, key: String(m.key || ""), pts: 0, c: H.freeColor(+m.c) });
       vibe(30); H.sync();
     }
     if (m.t === "vote" && H.phase === "vote" && H.has(c.peer) && H.has(m.target) && m.target !== c.peer) { H.votes[c.peer] = m.target; H.checkVotes(); }
+    if (m.t === "color" && H.phase === "lobby") H.setColor(c.peer, +m.c);
+    if (m.t === "ready" && H.phase === "result" && H.has(c.peer)) { H.ready[c.peer] = true; H.sync(); }
     if (m.t === "choice" && H.phase === "choice" && H.has(c.peer) && (m.v === "d" || m.v === "c")) { H.choices[c.peer] = m.v; H.checkChoices(); }
   },
   drop(id) {
@@ -473,18 +520,22 @@ const Host = {
     if (!force && H.live().some(p => !(p.id in H.votes))) { H.sync(); return; }
     const sc = score(H.round, H.votes, H.players.map(p => p.id));
     H.players.forEach(p => p.pts += sc.gain[p.id] || 0);
-    H.result = sc; H.phase = "result"; H.sync();
+    H.result = sc; H.ready = {}; H.phase = "result"; H.sync();
   },
   view(id) {
     const H = this, r = H.round;
-    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off, pts: p.pts })), you: id, n: H.n, talk: H.talk, hint: H.s.hint, secs: H.s.secs };
+    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off, pts: p.pts, c: p.c })), you: id, n: H.n, talk: H.talk, hint: H.s.hint, secs: H.s.secs };
     if (r && H.phase !== "lobby") {
       v.role = { impostor: r.impostors.includes(id), cat: r.cat, word: r.impostors.includes(id) ? "" : r.word };
       v.order = H.order; v.left = H.endAt ? H.endAt - Date.now() : 0;
     }
     if (H.phase === "choice") { const w = choiceWins(H.choices); v.ch = { d: w.d, c: w.c, mine: H.choices[id] || null }; }
     if (H.phase === "vote") { v.voted = Object.keys(H.votes).length; v.myVote = H.votes[id] || null; }
-    if (H.phase === "result") v.result = { ...H.result, impostors: r.impostors, word: r.word, cat: r.cat };
+    if (H.phase === "result") {
+      v.result = { ...H.result, impostors: r.impostors, word: r.word, cat: r.cat };
+      const others = H.live().filter(p => p.id !== "host");
+      v.rd = { n: others.filter(p => H.ready[p.id]).length, total: others.length, mine: !!H.ready[id] };
+    }
     return v;
   },
   sync() {
@@ -504,6 +555,8 @@ const Host = {
       onVote: t => { H.votes.host = t; H.checkVotes(); },
       onForce: () => H.checkVotes(true),
       onNext: () => { H.phase = "lobby"; H.round = null; H.players = H.players.filter(p => !p.off || p.id === "host"); H.sync(); },
+      onColor: c => H.setColor("host", c),
+      onAgain: () => H.begin(),
       onZero: () => { H.players.forEach(p => p.pts = 0); H.sync(); },
       onKick: id => { const c = H.conns[id]; if (c) { c.send({ t: "deny", why: "Você saiu da sala." }); setTimeout(() => c.close(), 300); } delete H.conns[id]; H.players = H.players.filter(p => p.id !== id); H.sync(); },
       onLeave: () => { for (const id in H.conns) { try { H.conns[id].send({ t: "deny", why: "Quem criou a sala encerrou o jogo." }); } catch {} } setTimeout(() => { try { H.peer.destroy(); } catch {} }, 300); home(); },
@@ -543,7 +596,7 @@ const Guest = {
     const G = this;
     const c = G.peer.connect(PREFIX + G.code, { reliable: true });
     G.c = c;
-    c.on("open", () => c.send({ t: "join", name: G.name, key: G.key }));
+    c.on("open", () => c.send({ t: "join", name: G.name, key: G.key, c: store.get("color", 0) }));
     c.on("data", m => {
       if (!m || typeof m !== "object") return;
       if (m.t === "deny") { G.done = true; try { G.peer.destroy(); } catch {} home(m.why); return; }
@@ -557,6 +610,8 @@ const Guest = {
       host: false,
       onVote: t => G.c.send({ t: "vote", target: t }),
       onChoice: x => G.c.send({ t: "choice", v: x }),
+      onColor: c => { store.set("color", c); G.c.send({ t: "color", c }); },
+      onReady: () => G.c.send({ t: "ready" }),
       onLeave: () => { G.done = true; try { G.c.close(); G.peer.destroy(); } catch {} home(); },
     });
   },
@@ -584,19 +639,24 @@ const Room = {
     const leave = `<button class="alt small" id="leave">Sair</button>`;
     const bindLeave = () => { const b = $("#leave"); if (b) b.onclick = h.onLeave; };
     const live = v.players.filter(p => !p.off);
+    RANK = { rows: v.players.map(p => ({ name: p.name, pts: p.pts, c: p.c, me: p.id === v.you })) };
+    paintRank();
 
     if (v.phase === "lobby") {
       stopTimer();
       const enough = v.players.length >= MIN;
       const hasPts = v.players.some(p => p.pts);
+      const me = v.players.find(p => p.id === v.you) || {};
       app.innerHTML = `
       <div class="top">${leave}<h3>Sala</h3><span class="pill">${v.players.length}/${MAX}</span></div>
       <div class="panel" style="text-align:center"><p class="mute">Código da sala</p><p class="code">${esc(v.code)}</p>
       ${h.host ? `<div class="qr">${qrSVG(roomLink(v.code))}</div><p class="note">Os amigos escaneiam o QR com a câmera e já entram na sala. Ou abrem o jogo e digitam o código.</p>` : `<p class="note">Esperando quem criou a sala começar.</p>`}</div>
-      <div class="panel"><h3>Jogadores</h3><ul class="players">${v.players.map((p, i) => `<li>${av(p.name, i)}${esc(p.name)}${p.id === v.you ? ' <span class="pill">você</span>' : ""}${p.id === "host" ? ' <span class="pill">dono</span>' : ""}${p.pts ? ` <span class="pill">${p.pts} pts</span>` : ""}${h.host && p.id !== "host" ? `<button class="alt small x" data-k="${esc(p.id)}">Tirar</button>` : ""}</li>`).join("")}</ul>
+      <div class="panel"><h3>Jogadores</h3><ul class="players">${v.players.map((p, i) => `<li>${av(p.name, p.c)}${esc(p.name)}${p.id === v.you ? ' <span class="pill">você</span>' : ""}${p.id === "host" ? ' <span class="pill">dono</span>' : ""}${p.pts ? ` <span class="pill">${p.pts} pts</span>` : ""}${h.host && p.id !== "host" ? `<button class="alt small x" data-k="${esc(p.id)}">Tirar</button>` : ""}</li>`).join("")}</ul>
       ${h.host && hasPts ? `<button class="alt small" id="zero">Zerar placar</button>` : ""}</div>
+      <div class="panel"><h3>Sua cor</h3>${swatches(me.c, v.players.map(p => p.c))}</div>
       ${h.host ? `<div class="panel">${settingsHTML(h.settings)}</div><button id="go" ${enough ? "" : "disabled"}>Começar rodada</button>${enough ? "" : `<p class="note">Precisa de pelo menos ${MIN} jogadores.</p>`}` : ""}`;
       bindLeave();
+      app.querySelectorAll(".sw button").forEach(b => b.onclick = () => h.onColor(+b.dataset.c));
       if (h.host) {
         bindSettings(h.settings);
         $("#go").onclick = h.onStart;
@@ -652,13 +712,22 @@ const Room = {
     }
 
     if (v.phase === "result") {
-      if (same) return;
-      stopTimer(); vibe(120);
-      const rows = v.players.map(p => ({ name: p.name, pts: p.pts, gain: v.result.gain[p.id] || 0 }));
+      if (!same) { stopTimer(); vibe(120); }
+      const rows = v.players.map(p => ({ name: p.name, pts: p.pts, c: p.c, gain: v.result.gain[p.id] || 0 }));
+      const rd = v.rd, all = rd.n >= rd.total;
+      const y = scrollY;
       app.innerHTML = `<div class="top">${leave}<h3>Resultado</h3></div>` + resultHTML(v.result, names) + boardHTML(rows) +
-        (h.host ? `<button id="nx">Voltar para a sala</button>` : `<p class="note">Quem criou a sala começa a próxima.</p>`);
+        (h.host
+          ? `<p class="note"><b>${rd.n}/${rd.total}</b> prontos${all ? ". Todos prontos!" : ". Esperando os outros…"}</p>
+             <button id="ag" ${all ? "" : "disabled"}>Pronto: próxima rodada</button>
+             <button class="alt" id="nx">Voltar para a sala</button>`
+          : (rd.mine
+            ? `<button class="ice" disabled>Pronto ✓</button><p class="note">${rd.n}/${rd.total} prontos. Esperando quem criou a sala.</p>`
+            : `<button id="rdy">Pronto</button><p class="note">${rd.n}/${rd.total} prontos.</p>`));
+      if (same) scrollTo(0, y);
       bindLeave();
-      if (h.host) $("#nx").onclick = h.onNext;
+      if (h.host) { $("#nx").onclick = h.onNext; $("#ag").onclick = h.onAgain; }
+      else if ($("#rdy")) $("#rdy").onclick = () => { vibe(20); h.onReady(); };
     }
   },
 };
