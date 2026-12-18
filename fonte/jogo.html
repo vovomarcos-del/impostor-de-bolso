@@ -4,7 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Impostor de Bolso</title>
-<meta name="claude:search" content="Jogo de festa para celular em que todos recebem a mesma palavra secreta, menos o impostor, que precisa disfarçar. Dá para jogar passando um celular de mão em mão ou criar uma sala online com código para até 10 pessoas, cada uma no seu celular. Tela escura com máscara de baile, cartas para revelar a palavra e votação.">
+<meta name="claude:search" content="Jogo de festa para celular, com um espião de chapéu como mascote, em que todos recebem a mesma palavra secreta, menos o impostor, que precisa disfarçar. Dá para jogar passando um celular de mão em mão ou criar uma sala online com código para até 10 pessoas, cada uma no seu celular. Tela escura, ordem de fala sorteada, placar, cartas para revelar a palavra e votação.">
+<link rel="icon" href="icone.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1b1035">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -18,7 +21,7 @@ h1{font-size:44px}h2{font-size:32px}h3{font-size:22px}
 p{margin:0}
 .mute{color:var(--mute)}
 .hero{display:grid;place-items:center;gap:6px;text-align:center;padding:12px 0 4px}
-.hero svg{width:min(70vw,280px);height:auto}
+.logo{width:min(62vw,250px);aspect-ratio:1;border-radius:50%;object-fit:cover;border:4px solid var(--acc);box-shadow:0 10px 40px #0008}
 .top{display:flex;align-items:center;gap:10px}
 .top h3{flex:1}
 button,.btn{font:800 18px/1 Nunito,sans-serif;border:0;border-radius:16px;min-height:56px;padding:0 20px;background:var(--acc);color:#fff;cursor:pointer;width:100%;box-shadow:0 5px 0 #b3264a;transition:transform .08s}
@@ -93,15 +96,7 @@ const store = { get(k, d) { try { const v = localStorage.getItem("idb_" + k); re
 const vibe = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
 const av = (name, i) => `<span class="av" style="background:${COLORS[i % COLORS.length]}">${esc((name || "?").trim()[0] || "?").toUpperCase()}</span>`;
 
-const MASK = `<svg viewBox="0 0 280 170" role="img" aria-label="Máscara de baile">
- <g fill="none" stroke="#ffd166" stroke-width="3" stroke-linecap="round" opacity=".8"><path d="M30 40c-12-14-6-32 10-30"/><path d="M250 40c12-14 6-32-10-30"/><path d="M140 6v18"/></g>
- <path d="M18 70c0-26 40-36 76-26 18 5 32 14 46 14s28-9 46-14c36-10 76 0 76 26 0 38-34 66-70 62-24-3-38-22-52-22s-28 19-52 22c-36 4-70-24-70-62z" fill="#ff4d6d"/>
- <path d="M30 72c4-18 34-22 58-14 10 3 18 9 24 14" fill="none" stroke="#ffb3c1" stroke-width="5" stroke-linecap="round"/>
- <ellipse cx="88" cy="82" rx="30" ry="18" fill="#1b1035"/><ellipse cx="192" cy="82" rx="30" ry="18" fill="#1b1035"/>
- <circle cx="98" cy="80" r="7" fill="#8fe3ff"/><circle cx="182" cy="80" r="7" fill="#8fe3ff"/>
- <path d="M140 112l-10 18h20z" fill="#ffd166"/><circle cx="140" cy="30" r="10" fill="#ffd166"/>
- <g fill="#8fe3ff"><circle cx="40" cy="150" r="4"/><circle cx="240" cy="150" r="4"/><circle cx="258" cy="122" r="3"/><circle cx="22" cy="122" r="3"/></g>
-</svg>`;
+const MASK = `<img class="logo" src="logo.jpg" alt="Espião de chapéu e óculos escuros">`;
 
 /* ---------- regras da rodada (iguais nos dois modos) ---------- */
 function newRound(ids, settings) {
@@ -183,7 +178,7 @@ function runTimer(el, secs, endAt) {
   const tick = () => {
     const left = Math.max(0, Math.round((end - Date.now()) / 1000));
     el.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
-    if (!left) { stopTimer(); el.textContent = "Hora de votar!"; vibe([200, 100, 200]); }
+    if (!left) { stopTimer(); el.textContent = "Acabou o tempo!"; vibe([200, 100, 200]); }
   };
   tick(); timerId = setInterval(tick, 500);
 }
@@ -209,15 +204,48 @@ function bindReveal(isImp) {
   rv.addEventListener("keyup", hide);
 }
 
+/* ---------- pontuação (regras do Marcos) ----------
+   Impostor que não foi o mais votado: 3 pontos. Expulso: 0.
+   Quem votou num impostor: 3 pontos. Errou: 0.
+   Se todos os que votaram acertaram: +1 ponto de bônus para cada um. */
+function score(r, votes, ids) {
+  const t = tally(votes, ids);
+  const gain = {}; ids.forEach(id => gain[id] = 0);
+  r.impostors.forEach(id => { if (id in gain) gain[id] = t.out === id ? 0 : 3; });
+  const voters = ids.filter(id => !r.impostors.includes(id) && id in votes);
+  const right = voters.filter(id => r.impostors.includes(votes[id]));
+  right.forEach(id => gain[id] = 3);
+  const all = voters.length > 0 && right.length === voters.length;
+  if (all) right.forEach(id => gain[id] += 1);
+  return { ...t, gain, all };
+}
+/* ordem decide x continua: mais "continua" que "decide" = continua; empate = decide */
+function choiceWins(choices) {
+  const v = Object.values(choices);
+  const c = v.filter(x => x === "c").length, d = v.filter(x => x === "d").length;
+  return { c, d, go: c > d ? "c" : "d" };
+}
+
+/* ---------- placar ---------- */
+function boardHTML(rows, title) {
+  if (!rows.length) return "";
+  const s = rows.slice().sort((a, b) => b.pts - a.pts);
+  return `<div class="panel"><h3>${esc(title || "Placar")}</h3><ul class="players">${s.map((p, i) => `<li>${av(p.name, i)}${esc(p.name)}${p.gain ? ` <span class="pill" style="background:var(--gold);color:#14213d">+${p.gain}</span>` : ""}<b style="margin-left:auto;font:700 22px Fredoka,sans-serif">${p.pts}</b></li>`).join("")}</ul></div>`;
+}
+function orderHTML(order, names, talk) {
+  return `<div class="panel"><h3>Ordem de fala${talk > 1 ? ` <span class="pill">volta ${talk}</span>` : ""}</h3>
+  <ol class="players" style="counter-reset:o">${order.map((id, i) => `<li><span class="av" style="background:${i ? "var(--line)" : "var(--gold)"};color:${i ? "var(--ink)" : "#14213d"}">${i + 1}</span>${esc(names[id])}</li>`).join("")}</ol>
+  <p class="note">Cada um, na ordem, fala uma dica sobre a palavra sem entregar demais.</p></div>`;
+}
+
 /* ---------- resultado (igual nos dois modos) ---------- */
-function resultHTML(r, names, idx) {
+function resultHTML(r, names) {
   const ids = Object.keys(r.count || {});
   const max = Math.max(1, ...Object.values(r.count || {}));
   const caught = r.out && r.impostors.includes(r.out);
   const impNames = r.impostors.map(id => names[id]).join(" e ");
   let head;
-  if (!r.voted) head = `<h2>O impostor era…</h2>`;
-  else if (!r.out) head = `<h2>Empate!</h2><p class="mute">Ninguém foi expulso. O impostor escapou.</p>`;
+  if (!r.out) head = `<h2>Empate!</h2><p class="mute">Ninguém foi expulso. O impostor escapou.</p>`;
   else if (caught) head = `<h2>Pegaram o impostor!</h2><p class="mute">${esc(names[r.out])} foi o mais votado.</p>`;
   else head = `<h2>Erraram!</h2><p class="mute">${esc(names[r.out])} era inocente. O impostor venceu.</p>`;
   return `${head}
@@ -225,8 +253,9 @@ function resultHTML(r, names, idx) {
     <p class="tag mute">${r.impostors.length > 1 ? "Os impostores eram" : "O impostor era"}</p>
     <p class="big" style="color:var(--acc)">${esc(impNames)}</p>
     <p class="mute">A palavra era <b style="color:var(--ink)">${esc(r.word)}</b> (${esc(r.cat)})</p>
+    ${r.all ? `<p class="pill" style="background:var(--gold);color:#14213d;justify-self:center">Todo mundo acertou: +1 de bônus</p>` : ""}
   </div>
-  ${r.voted && r.count ? `<div class="panel"><h3>Votos</h3>${ids.map(id => `<div class="bar"><span>${esc(names[id])}</span><span><i style="width:${(r.count[id] / max) * 100}%;${r.count[id] ? "" : "background:transparent"}"></i></span><span>${r.count[id]}</span></div>`).join("")}</div>` : ""}`;
+  ${r.count ? `<div class="panel"><h3>Votos</h3>${ids.map(id => `<div class="bar"><span>${esc(names[id])}</span><span><i style="width:${(r.count[id] / max) * 100}%;${r.count[id] ? "" : "background:transparent"}"></i></span><span>${r.count[id]}</span></div>`).join("")}</div>` : ""}`;
 }
 
 /* ======================================================
@@ -234,16 +263,21 @@ function resultHTML(r, names, idx) {
    ====================================================== */
 const Local = {
   names: store.get("localNames", []),
+  pts: store.get("localPts", {}),
   s: defaultSettings(),
+  rows(gain) { return this.names.map((n, i) => ({ name: n, pts: this.pts[n] || 0, gain: gain ? gain[String(i)] : 0 })); },
   setup() {
     stopTimer();
     const L = this;
+    const hasPts = L.names.some(n => L.pts[n]);
+    scrollTo(0, 0);
     app.innerHTML = `
     <div class="top"><button class="alt small" id="back">Voltar</button><h3>Um celular só</h3></div>
     <div class="panel">
       <h3>Jogadores <span class="pill">${L.names.length}/${MAX}</span></h3>
-      <ul class="players">${L.names.map((n, i) => `<li>${av(n, i)}${esc(n)}<button class="alt small x" data-i="${i}" aria-label="Remover ${esc(n)}">Tirar</button></li>`).join("")}</ul>
+      <ul class="players">${L.names.map((n, i) => `<li>${av(n, i)}${esc(n)}${L.pts[n] ? ` <span class="pill">${L.pts[n]} pts</span>` : ""}<button class="alt small x" data-i="${i}" aria-label="Remover ${esc(n)}">Tirar</button></li>`).join("")}</ul>
       ${L.names.length < MAX ? `<div class="row"><input id="pn" maxlength="14" placeholder="Nome do jogador"><button class="ice small" id="add" style="flex:0 0 auto">Adicionar</button></div>` : ""}
+      ${hasPts ? `<button class="alt small" id="zero">Zerar placar</button>` : ""}
     </div>
     <div class="panel">${settingsHTML(L.s)}</div>
     <button id="go" ${L.names.length < MIN ? "disabled" : ""}>Começar rodada</button>
@@ -251,19 +285,22 @@ const Local = {
     $("#back").onclick = () => home();
     bindSettings(L.s);
     app.querySelectorAll(".x").forEach(b => b.onclick = () => { L.names.splice(+b.dataset.i, 1); store.set("localNames", L.names); L.setup(); });
+    const z = $("#zero"); if (z) z.onclick = () => { L.pts = {}; store.set("localPts", L.pts); L.setup(); };
     const pn = $("#pn");
     const add = () => { const v = pn.value.trim(); if (!v) return; if (L.names.some(n => n.toLowerCase() === v.toLowerCase())) { pn.value = ""; pn.placeholder = "Esse nome já está na lista"; return; } L.names.push(v); store.set("localNames", L.names); L.setup(); $("#pn") && $("#pn").focus(); };
     if (pn) { $("#add").onclick = add; pn.onkeydown = e => { if (e.key === "Enter") add(); }; }
     $("#go").onclick = () => L.start();
   },
+  ids() { return this.names.map((_, i) => String(i)); },
   start() {
-    const ids = this.names.map((_, i) => String(i));
-    this.round = newRound(ids, this.s);
+    this.round = newRound(this.ids(), this.s);
+    this.talkN = 0;
     this.turn = 0;
     this.pass();
   },
   pass() {
     const L = this, i = L.turn, name = L.names[i];
+    scrollTo(0, 0);
     app.innerHTML = `
     <div class="top"><button class="alt small" id="back">Sair</button><h3>Rodada</h3><span class="pill">${i + 1}/${L.names.length}</span></div>
     <div class="hero" style="padding-top:30px">${av(name, i).replace('class="av"', 'class="av" style="width:90px;height:90px;font-size:42px;background:' + COLORS[i % COLORS.length] + '"')}
@@ -275,6 +312,7 @@ const Local = {
   show() {
     const L = this, i = L.turn, r = L.round;
     const role = { impostor: r.impostors.includes(String(i)), word: r.word, cat: r.cat };
+    scrollTo(0, 0);
     app.innerHTML = `
     <div class="top"><h3>${esc(L.names[i])}</h3><span class="pill">${i + 1}/${L.names.length}</span></div>
     ${revealCard(role, L.s.hint)}
@@ -283,40 +321,62 @@ const Local = {
     $("#nx").onclick = () => { L.turn++; L.turn < L.names.length ? L.pass() : L.talk(); };
   },
   talk() {
-    const L = this, r = L.round;
+    const L = this;
+    L.talkN++;
+    const order = shuffle(L.ids());
+    const names = Object.fromEntries(L.names.map((n, i) => [String(i), n]));
+    scrollTo(0, 0);
     app.innerHTML = `
-    <div class="top"><button class="alt small" id="back">Sair</button><h3>Hora de conversar</h3></div>
-    <div class="panel" style="text-align:center">
-      <p class="mute">Quem começa</p><h2>${esc(L.names[+r.starter])}</h2>
-      <p class="mute">Cada um fala uma palavra ou dica sobre a palavra secreta, na roda. Sem entregar demais!</p>
-    </div>
+    <div class="top"><button class="alt small" id="back">Sair</button><h3>Hora de falar</h3></div>
+    ${orderHTML(order, names, L.talkN)}
     ${L.s.secs ? `<div class="timer" id="tm"></div>` : ""}
-    <button id="vt">Votar agora</button>`;
+    <button id="vt">Todos falaram</button>`;
     $("#back").onclick = () => L.setup();
     runTimer($("#tm"), L.s.secs);
-    $("#vt").onclick = () => L.vote();
+    $("#vt").onclick = () => L.choice();
   },
-  vote() {
+  choice() {
     stopTimer();
     const L = this;
-    L.sel = null;
+    scrollTo(0, 0);
+    app.innerHTML = `
+    <h2>Decide ou continua?</h2>
+    <p class="mute">Votem com a mão: quem quer votar no impostor agora, e quem quer mais uma volta de dicas. Empate = decide.</p>
+    <button id="dec">Decide: votar no impostor</button>
+    <button class="ice" id="cont">Continua: mais uma volta</button>`;
+    $("#dec").onclick = () => { L.votes = {}; L.turn = 0; L.votePass(); };
+    $("#cont").onclick = () => L.talk();
+  },
+  votePass() {
+    const L = this, i = L.turn, name = L.names[i];
+    scrollTo(0, 0);
+    app.innerHTML = `
+    <div class="top"><h3>Votação secreta</h3><span class="pill">${i + 1}/${L.names.length}</span></div>
+    <div class="hero" style="padding-top:30px"><p class="mute">Passe o celular para</p><h1>${esc(name)}</h1></div>
+    <button id="me">Sou ${esc(name)}, quero votar</button>`;
+    $("#me").onclick = () => L.voteOne();
+  },
+  voteOne() {
+    const L = this, i = L.turn;
+    let sel = null;
     const draw = () => {
       app.innerHTML = `
+      <div class="top"><h3>${esc(L.names[i])}</h3><span class="pill">${i + 1}/${L.names.length}</span></div>
       <h2>Quem é o impostor?</h2>
-      <p class="mute">Votem em voz alta e marquem o mais votado. Em caso de empate, ninguém sai.</p>
-      <div class="vote">${L.names.map((n, i) => `<button class="alt ${L.sel === String(i) ? "sel" : ""}" data-i="${i}">${esc(n)}</button>`).join("")}</div>
-      <button class="alt" id="tie">Deu empate</button>
-      <button id="ok" ${L.sel == null ? "disabled" : ""}>Revelar</button>`;
-      app.querySelectorAll(".vote button").forEach(b => b.onclick = () => { L.sel = b.dataset.i; draw(); });
-      $("#tie").onclick = () => L.result(null, true);
-      $("#ok").onclick = () => L.result(L.sel, true);
+      <div class="vote">${L.names.map((n, j) => j === i ? "" : `<button class="alt ${sel === String(j) ? "sel" : ""}" data-i="${j}">${esc(n)}</button>`).join("")}</div>
+      <button id="ok" ${sel == null ? "disabled" : ""}>Confirmar voto</button>`;
+      app.querySelectorAll(".vote button").forEach(b => b.onclick = () => { sel = b.dataset.i; draw(); });
+      $("#ok").onclick = () => { L.votes[String(i)] = sel; L.turn++; L.turn < L.names.length ? L.votePass() : L.result(); };
     };
     draw();
   },
-  result(out, voted) {
-    const L = this, r = L.round;
+  result() {
+    const L = this, r = L.round, ids = L.ids();
+    const sc = score(r, L.votes, ids);
+    ids.forEach(id => { const n = L.names[+id]; L.pts[n] = (L.pts[n] || 0) + sc.gain[id]; });
+    store.set("localPts", L.pts);
     const names = Object.fromEntries(L.names.map((n, i) => [String(i), n]));
-    app.innerHTML = resultHTML({ ...r, out, voted, count: null }, names) +
+    app.innerHTML = resultHTML({ ...r, ...sc }, names) + boardHTML(L.rows(sc.gain)) +
       `<button id="again">Nova rodada</button><button class="alt" id="setup">Mudar jogadores</button>`;
     vibe(80);
     $("#again").onclick = () => L.start();
@@ -341,16 +401,15 @@ const Host = {
   start(name) {
     if (noPeer()) return;
     const H = this;
-    Object.assign(H, { name, s: defaultSettings(), players: [{ id: "host", name }], conns: {}, phase: "lobby", round: null, votes: {}, result: null, endAt: 0, n: 0 });
+    Object.assign(H, { name, s: defaultSettings(), players: [{ id: "host", name, pts: 0 }], conns: {}, phase: "lobby", round: null, votes: {}, choices: {}, result: null, endAt: 0, n: 0, talk: 0, order: [] });
     H.code = makeCode();
     app.innerHTML = `<div class="hero">${MASK}<p class="mute">Criando sala…</p></div>`;
     H.peer = new Peer(PREFIX + H.code, peerOpts());
-    H.peer.on("open", () => H.render());
+    H.peer.on("open", () => { H.opened = true; H.render(); });
     H.peer.on("error", e => {
       if (e.type === "unavailable-id") { H.peer.destroy(); H.start(name); return; }
       if (H.phase === "lobby" && !H.opened) home("Não deu para criar a sala (" + e.type + "). Confira a internet.");
     });
-    H.peer.on("open", () => H.opened = true);
     H.peer.on("connection", c => H.onConn(c));
   },
   onConn(c) {
@@ -359,24 +418,27 @@ const Host = {
     c.on("close", () => H.drop(c.peer));
     c.on("error", () => H.drop(c.peer));
   },
+  has(id) { return this.players.some(p => p.id === id); },
   onMsg(c, m) {
     const H = this;
     if (!m || typeof m !== "object") return;
     if (m.t === "join") {
       const nm = String(m.name || "").trim().slice(0, 14) || "Jogador";
       const old = H.players.find(p => p.key && p.key === m.key);
-      if (old) { // reconectou
-        delete H.conns[old.id]; old.id = c.peer; H.conns[c.peer] = c; H.sync(); return;
+      if (old) { // reconectou: mantém pontos e votos
+        const was = old.id; delete H.conns[was]; old.id = c.peer; old.off = false; H.conns[c.peer] = c;
+        if (H.round) H.round.impostors = H.round.impostors.map(x => x === was ? c.peer : x);
+        H.order = H.order.map(x => x === was ? c.peer : x);
+        H.sync(); return;
       }
       if (H.phase !== "lobby") { c.send({ t: "deny", why: "A rodada já começou. Espere acabar e entre de novo." }); setTimeout(() => c.close(), 500); return; }
       if (H.players.length >= MAX) { c.send({ t: "deny", why: "A sala está cheia (" + MAX + " pessoas)." }); setTimeout(() => c.close(), 500); return; }
       let final = nm, k = 2; while (H.players.some(p => p.name.toLowerCase() === final.toLowerCase())) final = nm + " " + k++;
-      H.conns[c.peer] = c; H.players.push({ id: c.peer, name: final, key: String(m.key || "") });
+      H.conns[c.peer] = c; H.players.push({ id: c.peer, name: final, key: String(m.key || ""), pts: 0 });
       vibe(30); H.sync();
     }
-    if (m.t === "vote" && H.phase === "vote" && H.players.some(p => p.id === c.peer) && H.players.some(p => p.id === m.target)) {
-      H.votes[c.peer] = m.target; H.checkVotes();
-    }
+    if (m.t === "vote" && H.phase === "vote" && H.has(c.peer) && H.has(m.target) && m.target !== c.peer) { H.votes[c.peer] = m.target; H.checkVotes(); }
+    if (m.t === "choice" && H.phase === "choice" && H.has(c.peer) && (m.v === "d" || m.v === "c")) { H.choices[c.peer] = m.v; H.checkChoices(); }
   },
   drop(id) {
     const H = this;
@@ -385,30 +447,44 @@ const Host = {
     if (H.phase === "lobby") H.players = H.players.filter(p => p.id !== id);
     else { const p = H.players.find(p => p.id === id); if (p) p.off = true; }
     H.sync();
+    if (H.phase === "vote") H.checkVotes(); else if (H.phase === "choice") H.checkChoices();
+  },
+  live() { return this.players.filter(p => !p.off); },
+  newTalk() {
+    const H = this;
+    H.talk++; H.order = shuffle(H.live().map(p => p.id));
+    H.endAt = H.s.secs ? Date.now() + H.s.secs * 1000 : 0;
+    H.phase = "play";
   },
   begin() {
     const H = this;
     H.players = H.players.filter(p => !p.off || p.id === "host");
     H.round = newRound(H.players.map(p => p.id), H.s);
-    H.votes = {}; H.result = null; H.phase = "play"; H.n++;
-    H.endAt = H.s.secs ? Date.now() + H.s.secs * 1000 : 0;
-    H.sync();
+    H.votes = {}; H.choices = {}; H.result = null; H.n++; H.talk = 0;
+    H.newTalk(); H.sync();
+  },
+  checkChoices(force) {
+    const H = this;
+    if (!force && H.live().some(p => !(p.id in H.choices))) { H.sync(); return; }
+    if (choiceWins(H.choices).go === "c") H.newTalk();
+    else { H.phase = "vote"; H.votes = {}; stopTimer(); }
+    H.choices = {}; H.sync();
   },
   checkVotes(force) {
     const H = this;
-    const live = H.players.filter(p => !p.off);
-    if (!force && live.some(p => !(p.id in H.votes))) { H.sync(); return; }
-    const ids = H.players.map(p => p.id);
-    H.result = { ...tally(H.votes, ids), voted: true };
-    H.phase = "result"; H.sync();
+    if (!force && H.live().some(p => !(p.id in H.votes))) { H.sync(); return; }
+    const sc = score(H.round, H.votes, H.players.map(p => p.id));
+    H.players.forEach(p => p.pts += sc.gain[p.id] || 0);
+    H.result = sc; H.phase = "result"; H.sync();
   },
   view(id) {
     const H = this, r = H.round;
-    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off })), you: id, n: H.n, hint: H.s.hint, secs: H.s.secs };
+    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off, pts: p.pts })), you: id, n: H.n, talk: H.talk, hint: H.s.hint, secs: H.s.secs };
     if (r && H.phase !== "lobby") {
       v.role = { impostor: r.impostors.includes(id), cat: r.cat, word: r.impostors.includes(id) ? "" : r.word };
-      v.starter = r.starter; v.endAt = H.endAt; v.left = H.endAt ? H.endAt - Date.now() : 0;
+      v.order = H.order; v.left = H.endAt ? H.endAt - Date.now() : 0;
     }
+    if (H.phase === "choice") { const w = choiceWins(H.choices); v.ch = { d: w.d, c: w.c, mine: H.choices[id] || null }; }
     if (H.phase === "vote") { v.voted = Object.keys(H.votes).length; v.myVote = H.votes[id] || null; }
     if (H.phase === "result") v.result = { ...H.result, impostors: r.impostors, word: r.word, cat: r.cat };
     return v;
@@ -424,10 +500,13 @@ const Host = {
       host: true,
       settings: H.s,
       onStart: () => H.begin(),
-      onVoteStart: () => { H.phase = "vote"; H.votes = {}; stopTimer(); H.sync(); },
+      onTalked: () => { H.phase = "choice"; H.choices = {}; stopTimer(); H.sync(); },
+      onChoice: x => { H.choices.host = x; H.checkChoices(); },
+      onForceChoice: () => H.checkChoices(true),
       onVote: t => { H.votes.host = t; H.checkVotes(); },
       onForce: () => H.checkVotes(true),
       onNext: () => { H.phase = "lobby"; H.round = null; H.players = H.players.filter(p => !p.off || p.id === "host"); H.sync(); },
+      onZero: () => { H.players.forEach(p => p.pts = 0); H.sync(); },
       onKick: id => { const c = H.conns[id]; if (c) { c.send({ t: "deny", why: "Você saiu da sala." }); setTimeout(() => c.close(), 300); } delete H.conns[id]; H.players = H.players.filter(p => p.id !== id); H.sync(); },
       onLeave: () => { for (const id in H.conns) { try { H.conns[id].send({ t: "deny", why: "Quem criou a sala encerrou o jogo." }); } catch {} } setTimeout(() => { try { H.peer.destroy(); } catch {} }, 300); home(); },
     });
@@ -479,6 +558,7 @@ const Guest = {
     Room.draw(v, {
       host: false,
       onVote: t => G.c.send({ t: "vote", target: t }),
+      onChoice: x => G.c.send({ t: "choice", v: x }),
       onLeave: () => { G.done = true; try { G.c.close(); G.peer.destroy(); } catch {} home(); },
     });
   },
@@ -496,54 +576,71 @@ function qrSVG(text) {
 
 /* ----- telas da sala (mesmas para quem cria e quem entra) ----- */
 const Room = {
-  last: { phase: null, n: -1 },
+  last: "",
   draw(v, h) {
     const names = Object.fromEntries(v.players.map(p => [p.id, p.name]));
-    const idx = Object.fromEntries(v.players.map((p, i) => [p.id, i]));
-    const same = this.last.phase === v.phase && this.last.n === v.n;
-    this.last = { phase: v.phase, n: v.n };
+    const key = v.phase + "|" + v.n + "|" + v.talk;
+    const same = this.last === key;
+    this.last = key;
+    if (!same) scrollTo(0, 0);
     const leave = `<button class="alt small" id="leave">Sair</button>`;
     const bindLeave = () => { const b = $("#leave"); if (b) b.onclick = h.onLeave; };
+    const live = v.players.filter(p => !p.off);
 
     if (v.phase === "lobby") {
       stopTimer();
       const enough = v.players.length >= MIN;
+      const hasPts = v.players.some(p => p.pts);
       app.innerHTML = `
       <div class="top">${leave}<h3>Sala</h3><span class="pill">${v.players.length}/${MAX}</span></div>
       <div class="panel" style="text-align:center"><p class="mute">Código da sala</p><p class="code">${esc(v.code)}</p>
       ${h.host ? `<div class="qr">${qrSVG(roomLink(v.code))}</div><p class="note">Os amigos escaneiam o QR com a câmera e já entram na sala. Ou abrem o jogo e digitam o código.</p>` : `<p class="note">Esperando quem criou a sala começar.</p>`}</div>
-      <div class="panel"><h3>Jogadores</h3><ul class="players">${v.players.map((p, i) => `<li>${av(p.name, i)}${esc(p.name)}${p.id === v.you ? ' <span class="pill">você</span>' : ""}${p.id === "host" ? ' <span class="pill">dono</span>' : ""}${h.host && p.id !== "host" ? `<button class="alt small x" data-k="${esc(p.id)}">Tirar</button>` : ""}</li>`).join("")}</ul></div>
+      <div class="panel"><h3>Jogadores</h3><ul class="players">${v.players.map((p, i) => `<li>${av(p.name, i)}${esc(p.name)}${p.id === v.you ? ' <span class="pill">você</span>' : ""}${p.id === "host" ? ' <span class="pill">dono</span>' : ""}${p.pts ? ` <span class="pill">${p.pts} pts</span>` : ""}${h.host && p.id !== "host" ? `<button class="alt small x" data-k="${esc(p.id)}">Tirar</button>` : ""}</li>`).join("")}</ul>
+      ${h.host && hasPts ? `<button class="alt small" id="zero">Zerar placar</button>` : ""}</div>
       ${h.host ? `<div class="panel">${settingsHTML(h.settings)}</div><button id="go" ${enough ? "" : "disabled"}>Começar rodada</button>${enough ? "" : `<p class="note">Precisa de pelo menos ${MIN} jogadores.</p>`}` : ""}`;
       bindLeave();
       if (h.host) {
         bindSettings(h.settings);
         $("#go").onclick = h.onStart;
+        const z = $("#zero"); if (z) z.onclick = h.onZero;
         app.querySelectorAll(".x").forEach(b => b.onclick = () => h.onKick(b.dataset.k));
       }
       return;
     }
 
     if (v.phase === "play") {
-      if (same && h.host) { // só atualiza lista, sem refazer a carta
-        return;
-      }
-      if (same) return;
+      if (same) return; // não refaz a carta quando só muda a lista
       vibe(60);
       app.innerHTML = `
       <div class="top">${leave}<h3>Rodada</h3><span class="pill">sala ${esc(v.code)}</span></div>
       ${revealCard(v.role, v.hint)}
-      <div class="panel" style="text-align:center"><p class="mute">Quem começa a falar</p><h2>${esc(names[v.starter])}</h2>
-      <p class="note">Cada um diz uma dica sobre a palavra, na roda, sem entregar demais.</p></div>
+      ${orderHTML(v.order, names, v.talk)}
       ${v.secs ? `<div class="timer" id="tm"></div>` : ""}
-      ${h.host ? `<button id="vs">Abrir votação</button>` : `<p class="note">Quem criou a sala abre a votação.</p>`}`;
+      ${h.host ? `<button id="vs">Todos falaram</button>` : `<p class="note">Quando todos falarem, quem criou a sala abre a votação.</p>`}`;
       bindLeave(); bindReveal(v.role.impostor);
       runTimer($("#tm"), v.secs, v.left ? Date.now() + v.left : 0);
-      if (h.host) $("#vs").onclick = h.onVoteStart;
+      if (h.host) $("#vs").onclick = h.onTalked;
+      return;
+    }
+
+    if (v.phase === "choice") {
+      const ch = v.ch, n = ch.d + ch.c;
+      app.innerHTML = `
+      <div class="top">${leave}<h3>Decide ou continua?</h3><span class="pill">${n}/${live.length} votaram</span></div>
+      <h2>Já dá para pegar o impostor?</h2>
+      <p class="mute">Decide: vai para a votação do impostor. Continua: mais uma volta de dicas, com nova ordem. Empate = decide.</p>
+      <button id="cD" class="${ch.mine === "d" ? "" : "alt"}">Decide${ch.mine === "d" ? " ✓" : ""}</button>
+      <button id="cC" class="${ch.mine === "c" ? "ice" : "alt"}">Continua${ch.mine === "c" ? " ✓" : ""}</button>
+      <p class="note">Decide ${ch.d} × ${ch.c} Continua</p>
+      ${h.host ? `<button class="alt" id="fc" ${n ? "" : "disabled"}>Encerrar agora</button>` : ""}`;
+      bindLeave();
+      $("#cD").onclick = () => { vibe(20); h.onChoice("d"); };
+      $("#cC").onclick = () => { vibe(20); h.onChoice("c"); };
+      if (h.host) $("#fc").onclick = h.onForceChoice;
       return;
     }
 
     if (v.phase === "vote") {
-      const live = v.players.filter(p => !p.off);
       app.innerHTML = `
       <div class="top">${leave}<h3>Votação</h3><span class="pill">${v.voted}/${live.length} votaram</span></div>
       <h2>Quem é o impostor?</h2>
@@ -559,7 +656,8 @@ const Room = {
     if (v.phase === "result") {
       if (same) return;
       stopTimer(); vibe(120);
-      app.innerHTML = `<div class="top">${leave}<h3>Resultado</h3></div>` + resultHTML(v.result, names, idx) +
+      const rows = v.players.map(p => ({ name: p.name, pts: p.pts, gain: v.result.gain[p.id] || 0 }));
+      app.innerHTML = `<div class="top">${leave}<h3>Resultado</h3></div>` + resultHTML(v.result, names) + boardHTML(rows) +
         (h.host ? `<button id="nx">Voltar para a sala</button>` : `<p class="note">Quem criou a sala começa a próxima.</p>`);
       bindLeave();
       if (h.host) $("#nx").onclick = h.onNext;
