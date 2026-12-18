@@ -63,10 +63,9 @@ label{font-weight:800;display:grid;gap:6px}
 .toggle input{width:52px;min-height:30px;height:30px;accent-color:var(--acc)}
 .qr{background:#fff;border-radius:18px;padding:12px;width:min(64vw,240px);margin:0 auto}.qr svg{display:block;width:100%;height:auto}
 .players .pill{background:var(--line);font-size:13px}
-.av.ani{background:none;width:40px;height:40px}.av.ani svg{width:100%;height:100%;display:block}
-.sw{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.sw button{width:100%;min-height:0;height:auto;aspect-ratio:1;padding:4px;border-radius:16px;box-shadow:none;border:3px solid transparent;background:var(--card)}.sw button svg{width:100%;height:100%;display:block}
-.sw button.on{border-color:var(--gold);background:#4a3480}
+.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:44px;min-height:44px;height:44px;padding:0;border-radius:50%;box-shadow:none;border:3px solid transparent;font-size:16px;color:#14213d}
+.sw button.on{border-color:#fff;outline:3px solid var(--acc)}
 .sw button:disabled{opacity:.25}
 body.rk main{padding-right:84px}
 #rank{position:fixed;right:8px;top:64px;width:68px;max-height:calc(100vh - 80px);overflow:auto;background:#140b28ee;border:2px solid var(--line);border-radius:18px;padding:8px 6px;display:grid;gap:6px;z-index:5}
@@ -74,20 +73,9 @@ body.rk main{padding-right:84px}
 #rank p{margin:0;text-align:center;font:700 12px Nunito,sans-serif;color:var(--mute)}
 #rank div{display:grid;justify-items:center;gap:1px;padding:4px 0;border-radius:12px}
 #rank div.me{background:var(--card)}
-#rank .av{width:36px;height:36px}
+#rank .av{width:32px;height:32px;font-size:15px}
 #rank b{font:700 17px/1 Fredoka,sans-serif}
 #rank small{font-size:11px;color:var(--mute);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.big-ani{width:min(56vw,220px);margin:0 auto}.big-ani svg{width:100%;height:auto;display:block}
-.cheer .big-ani{animation:bounce 1s ease-in-out infinite}
-@keyframes bounce{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-18px) rotate(3deg)}}
-.sad .big-ani{animation:sway 3s ease-in-out infinite;filter:saturate(.7)}
-@keyframes sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2deg) translateY(4px)}}
-#confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9}
-#confetti i{position:absolute;top:-20px;width:10px;height:16px;border-radius:3px;animation:fall linear infinite}
-@keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
-.rain{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:9}
-.rain i{position:absolute;top:-30px;width:3px;height:22px;border-radius:2px;background:#4cc9f0aa;animation:fall linear infinite}
-@media (prefers-reduced-motion:reduce){.big-ani,#confetti,.rain{animation:none!important}#confetti,.rain{display:none}}
 .pill{display:inline-block;background:var(--card);border-radius:999px;padding:4px 12px;font-weight:800;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -2421,55 +2409,8 @@ const CATS = {
   "Festas e datas": ["Natal","Carnaval","Festa junina","Ano-novo","Páscoa","Aniversário","Casamento","Formatura","Chá de bebê","Halloween","Dia das Mães","Churrasco de domingo","Réveillon na praia","Festa do pijama","Bodas de ouro","Dia dos Namorados"],
 };
 const MAX = 10, MIN = 3;
-/* ---------- bichinhos (desenhos originais em SVG) ---------- */
-const ANIMALS = [
-  { n: "Gato", bg: "#ffb36b" }, { n: "Cachorro", bg: "#d9a066" }, { n: "Coelho", bg: "#f3eefe" },
-  { n: "Urso", bg: "#b07a4f" }, { n: "Panda", bg: "#ffffff" }, { n: "Raposa", bg: "#ff8c42" },
-  { n: "Sapo", bg: "#86e06a" }, { n: "Porquinho", bg: "#ffb3c8" }, { n: "Pinguim", bg: "#3d4f73" }, { n: "Pintinho", bg: "#ffe14d" },
-];
-function animal(i, mood) {
-  const a = ANIMALS[((i % 10) + 10) % 10], k = ANIMALS.indexOf(a), m = mood || "ok";
-  const D = "#2b2140", ink = `stroke="${D}" stroke-width="3.5" stroke-linecap="round" fill="none"`;
-  let back = "", front = "";
-  const face = (cx = 50, cy = 58, r = 33, fill = a.bg) => `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${fill}" stroke="${D}" stroke-width="3"/>`;
-  switch (k) {
-    case 0: back = `<path d="M24 44 L22 14 L46 30 Z M76 44 L78 14 L54 30 Z" fill="${a.bg}" stroke="${D}" stroke-width="3" stroke-linejoin="round"/><path d="M27 36 L26 22 L38 30 Z M73 36 L74 22 L62 30 Z" fill="#ff8fab"/>`;
-      front = `<path d="M38 50 h-14 M38 56 h-15 M62 50 h14 M62 56 h15" stroke="${D}" stroke-width="2" stroke-linecap="round" opacity=".6"/>`; break;
-    case 1: back = ``; front = `<ellipse cx="20" cy="56" rx="10" ry="20" fill="#8a5a33" stroke="${D}" stroke-width="3" transform="rotate(15 20 56)"/><ellipse cx="80" cy="56" rx="10" ry="20" fill="#8a5a33" stroke="${D}" stroke-width="3" transform="rotate(-15 80 56)"/><ellipse cx="50" cy="70" rx="13" ry="10" fill="#f4dcc0"/>`; break;
-    case 2: back = `<ellipse cx="38" cy="22" rx="8" ry="22" fill="${a.bg}" stroke="${D}" stroke-width="3"/><ellipse cx="62" cy="22" rx="8" ry="22" fill="${a.bg}" stroke="${D}" stroke-width="3"/><ellipse cx="38" cy="22" rx="3.5" ry="15" fill="#ffb3c8"/><ellipse cx="62" cy="22" rx="3.5" ry="15" fill="#ffb3c8"/>`; break;
-    case 3: back = `<circle cx="25" cy="32" r="11" fill="${a.bg}" stroke="${D}" stroke-width="3"/><circle cx="75" cy="32" r="11" fill="${a.bg}" stroke="${D}" stroke-width="3"/><circle cx="25" cy="32" r="5" fill="#7a4f2e"/><circle cx="75" cy="32" r="5" fill="#7a4f2e"/>`;
-      front = `<ellipse cx="50" cy="70" rx="13" ry="10" fill="#e8c9a3"/>`; break;
-    case 4: back = `<circle cx="25" cy="31" r="11" fill="${D}" stroke="#8a7bb5" stroke-width="2"/><circle cx="75" cy="31" r="11" fill="${D}" stroke="#8a7bb5" stroke-width="2"/>`;
-      front = `<ellipse cx="37" cy="54" rx="9" ry="11" fill="${D}" transform="rotate(-20 37 54)"/><ellipse cx="63" cy="54" rx="9" ry="11" fill="${D}" transform="rotate(20 63 54)"/>`; break;
-    case 5: back = `<path d="M22 46 L20 14 L46 32 Z M78 46 L80 14 L54 32 Z" fill="${a.bg}" stroke="${D}" stroke-width="3" stroke-linejoin="round"/><path d="M25 36 L24 22 L35 30 Z M75 36 L76 22 L65 30 Z" fill="${D}"/>`;
-      front = `<path d="M18 62 Q34 64 50 82 Q66 64 82 62 Q80 88 50 91 Q20 88 18 62 Z" fill="#fff5ea"/>`; break;
-    case 6: back = `<circle cx="33" cy="30" r="13" fill="${a.bg}" stroke="${D}" stroke-width="3"/><circle cx="67" cy="30" r="13" fill="${a.bg}" stroke="${D}" stroke-width="3"/>`; break;
-    case 7: back = `<path d="M22 40 L26 20 L42 30 Z M78 40 L74 20 L58 30 Z" fill="${a.bg}" stroke="${D}" stroke-width="3" stroke-linejoin="round"/>`;
-      front = `<ellipse cx="50" cy="68" rx="12" ry="9" fill="#ff8fab" stroke="${D}" stroke-width="2.5"/><circle cx="46" cy="68" r="2.2" fill="${D}"/><circle cx="54" cy="68" r="2.2" fill="${D}"/>`; break;
-    case 8: front = `<path d="M50 40 C38 32 22 42 24 60 C26 80 40 88 50 88 C60 88 74 80 76 60 C78 42 62 32 50 40 Z" fill="#fff"/><path d="M43 66 L57 66 L50 76 Z" fill="#ffa94d" stroke="${D}" stroke-width="2.5" stroke-linejoin="round"/>`; break;
-    case 9: back = `<path d="M46 26 Q44 14 50 14 Q50 20 54 26" fill="${a.bg}" stroke="${D}" stroke-width="3" stroke-linejoin="round"/>`;
-      front = `<path d="M43 64 L57 64 L50 73 Z" fill="#ffa94d" stroke="${D}" stroke-width="2.5" stroke-linejoin="round"/>`; break;
-  }
-  const beak = k === 8 || k === 9, snout = k === 7;
-  const ey = k === 6 ? 31 : 52, ex = k === 6 ? 17 : 13;
-  const eyeC = k === 4 ? "#fff" : D;
-  let eyes, mouth = "", extra = "";
-  if (m === "happy") {
-    eyes = `<path d="M${50 - ex - 6} ${ey + 2} Q${50 - ex} ${ey - 6} ${50 - ex + 6} ${ey + 2} M${50 + ex - 6} ${ey + 2} Q${50 + ex} ${ey - 6} ${50 + ex + 6} ${ey + 2}" stroke="${eyeC}" stroke-width="3.5" stroke-linecap="round" fill="none"/>`;
-    mouth = beak ? "" : `<path d="M${40} ${snout ? 77 : 70} Q50 ${snout ? 90 : 84} 60 ${snout ? 77 : 70} Z" fill="#c2185b" stroke="${D}" stroke-width="3" stroke-linejoin="round"/>`;
-  } else {
-    eyes = `<circle cx="${50 - ex}" cy="${ey}" r="5.5" fill="${eyeC}"/><circle cx="${50 + ex}" cy="${ey}" r="5.5" fill="${eyeC}"/><circle cx="${50 - ex + 2}" cy="${ey - 2}" r="1.8" fill="${k === 4 ? D : "#fff"}"/><circle cx="${50 + ex + 2}" cy="${ey - 2}" r="1.8" fill="${k === 4 ? D : "#fff"}"/>`;
-    if (m === "sad") {
-      mouth = beak ? "" : `<path d="M42 ${snout ? 82 : 76} Q50 ${snout ? 75 : 69} 58 ${snout ? 82 : 76}" ${ink}/>`;
-      extra = `<path d="M${50 - ex - 8} ${ey - 8} L${50 - ex + 5} ${ey - 13} M${50 + ex + 8} ${ey - 8} L${50 + ex - 5} ${ey - 13}" ${ink}/><path d="M${50 - ex - 2} ${ey + 8} q-4 8 0 11 q4 -3 0 -11 Z" fill="#4cc9f0"/>`;
-    } else mouth = beak ? "" : `<path d="M43 ${snout ? 77 : 70} Q50 ${snout ? 82 : 76} 57 ${snout ? 77 : 70}" ${ink}/>`;
-  }
-  const cheeks = m === "sad" ? "" : `<circle cx="28" cy="66" r="5" fill="#ff8fab" opacity=".55"/><circle cx="72" cy="66" r="5" fill="#ff8fab" opacity=".55"/>`;
-  const order = k === 1 ? face() + front : back + face() + front;
-  return `<svg viewBox="0 0 100 100" role="img" aria-label="${a.n}${m === "sad" ? " triste" : m === "happy" ? " feliz" : ""}">${order}${cheeks}${eyes}${mouth}${extra}</svg>`;
-}
-
-const COLORS = ANIMALS.map(a => a.bg);
+const COLORS = ["#4cc9f0","#ffd166","#ff8fab","#8ce99a","#b197fc","#ffa94d","#63e6be","#e9ff70","#ffffff","#ff6b6b"];
+const CNAMES = ["Azul","Amarelo","Rosa","Verde","Roxo","Laranja","Turquesa","Limão","Branco","Vermelho"];
 
 /* ---------- utilidades ---------- */
 const $ = s => document.querySelector(s);
@@ -2479,7 +2420,7 @@ const pick = a => a[Math.floor(Math.random() * a.length)];
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const store = { get(k, d) { try { const v = localStorage.getItem("idb_" + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem("idb_" + k, JSON.stringify(v)); } catch {} } };
 const vibe = ms => { try { navigator.vibrate && navigator.vibrate(ms); } catch {} };
-const av = (name, i, mood) => `<span class="av ani">${animal(i, mood)}</span>`;
+const av = (name, i) => `<span class="av" style="background:${COLORS[((i % 10) + 10) % 10]}">${esc((name || "?").trim()[0] || "?").toUpperCase()}</span>`;
 
 const MASK = `<img class="logo" src="logo.jpg" alt="Espião de chapéu e óculos escuros">`;
 
@@ -2493,7 +2434,7 @@ function paintRank() {
   el.hidden = false; document.body.classList.add("rk");
 }
 function swatches(cur, taken) {
-  return `<div class="sw" role="radiogroup" aria-label="Seu bichinho">${ANIMALS.map((a, i) => `<button type="button" data-c="${i}" class="${i === cur ? "on" : ""}" aria-label="${a.n}" aria-pressed="${i === cur}" ${taken && taken.includes(i) && i !== cur ? "disabled" : ""}>${animal(i, i === cur ? "happy" : "ok")}</button>`).join("")}</div>`;
+  return `<div class="sw" role="radiogroup" aria-label="Sua cor">${COLORS.map((c, i) => `<button type="button" data-c="${i}" class="${i === cur ? "on" : ""}" style="background:${c}" aria-label="${CNAMES[i]}" aria-pressed="${i === cur}" ${taken && taken.includes(i) && i !== cur ? "disabled" : ""}>${i === cur ? "✓" : ""}</button>`).join("")}</div>`;
 }
 
 /* ---------- regras da rodada (iguais nos dois modos) ---------- */
@@ -2525,7 +2466,7 @@ function home(msg) {
   ${msg ? `<div class="err">${esc(msg)}</div>` : ""}
   <div class="panel">
     <label>Seu nome<input id="nm" maxlength="14" placeholder="Ex.: Marcos" autocomplete="nickname"></label>
-    <div style="display:grid;gap:6px"><b>Seu bichinho</b><div id="hsw"></div></div>
+    <div style="display:grid;gap:6px"><b>Sua cor</b><div id="hsw"></div></div>
     <div class="row"><button id="bHost">Criar sala</button><button id="bJoin" class="ice">Entrar com código</button></div>
   </div>
   <button id="bLocal" class="alt">Jogar passando um celular só</button>
@@ -2659,21 +2600,19 @@ function resultHTML(r, names) {
   ${r.count ? `<div class="panel"><h3>Votos</h3>${ids.map(id => `<div class="bar"><span>${esc(names[id])}</span><span><i style="width:${(r.count[id] / max) * 100}%;${r.count[id] ? "" : "background:transparent"}"></i></span><span>${r.count[id]}</span></div>`).join("")}</div>` : ""}`;
 }
 
-/* ---------- fim da partida: comemoração ou bichinho triste ---------- */
+/* ---------- fim da partida: mensagem de quem ganhou e de quem perdeu ---------- */
 function finalHTML(rows, meId) {
   const top = Math.max(...rows.map(r => r.pts));
   const win = rows.filter(r => r.pts === top);
   const wn = win.map(r => r.name).join(" e ");
   const me = rows.find(r => r.id === meId);
   const iWon = me && me.pts === top;
-  const fx = (cls, n, colors) => `<div class="${cls}" ${cls === "confetti" ? 'id="confetti"' : ""}>${Array.from({ length: n }, (_, i) => `<i style="left:${Math.random() * 100}%;animation-duration:${2.5 + Math.random() * 3}s;animation-delay:${-Math.random() * 5}s;${colors ? `background:${colors[i % colors.length]}` : ""}"></i>`).join("")}</div>`;
   let hero;
-  if (!me) hero = `<div class="cheer" style="text-align:center;display:grid;gap:8px"><div class="big-ani">${animal(win[0].c, "happy")}</div><h1>${esc(wn)} ${win.length > 1 ? "venceram" : "venceu"}!</h1><p class="mute">${top} pontos</p></div>`;
-  else if (iWon) hero = `<div class="cheer" style="text-align:center;display:grid;gap:8px"><div class="big-ani">${animal(me.c, "happy")}</div><h1>Você venceu!</h1><p class="mute">${win.length > 1 ? `Empatado com ${esc(win.filter(r => r.id !== meId).map(r => r.name).join(" e "))}, ` : ""}${top} pontos</p></div>`;
-  else hero = `<div class="sad" style="text-align:center;display:grid;gap:8px"><div class="big-ani">${animal(me.c, "sad")}</div><h1>Não foi dessa vez…</h1><p class="mute">${esc(wn)} ${win.length > 1 ? "venceram" : "venceu"} com ${top} pontos. Você fez ${me.pts}.</p></div>`;
-  const list = rows.slice().sort((a, b) => b.pts - a.pts).map((r, i) => `<li>${av(r.name, r.c, r.pts === top ? "happy" : "sad")}${esc(r.name)}${r.pts === top ? ' <span class="pill" style="background:var(--gold);color:#14213d">campeão</span>' : ""}<b style="margin-left:auto;font:700 22px Fredoka,sans-serif">${r.pts}</b></li>`).join("");
-  return (iWon || !me ? fx("confetti", 70, ["#ffd166", "#ff4d6d", "#4cc9f0", "#8ce99a", "#b197fc", "#fff"]) : fx("rain", 40)) +
-    hero + `<div class="panel"><h3>Placar final</h3><ul class="players">${list}</ul></div>`;
+  if (!me) hero = `<div style="text-align:center;display:grid;gap:8px;padding-top:24px"><h1 style="color:var(--gold)">${esc(wn)} ${win.length > 1 ? "ganharam" : "ganhou"}!</h1><p class="mute">${top} pontos</p></div>`;
+  else if (iWon) hero = `<div style="text-align:center;display:grid;gap:8px;padding-top:24px"><h1 style="color:var(--gold)">Você ganhou!</h1><p class="mute">${win.length > 1 ? `Empatado com ${esc(win.filter(r => r.id !== meId).map(r => r.name).join(" e "))}, ` : ""}${top} pontos</p></div>`;
+  else hero = `<div style="text-align:center;display:grid;gap:8px;padding-top:24px"><h1>Você perdeu</h1><p class="mute">${esc(wn)} ${win.length > 1 ? "ganharam" : "ganhou"} com ${top} pontos. Você fez ${me.pts}.</p></div>`;
+  const list = rows.slice().sort((a, b) => b.pts - a.pts).map((r, i) => `<li>${av(r.name, r.c)}${esc(r.name)}${r.pts === top ? ' <span class="pill" style="background:var(--gold);color:#14213d">campeão</span>' : ""}<b style="margin-left:auto;font:700 22px Fredoka,sans-serif">${r.pts}</b></li>`).join("");
+  return hero + `<div class="panel"><h3>Placar final</h3><ul class="players">${list}</ul></div>`;
 }
 
 /* ======================================================
@@ -2688,7 +2627,7 @@ const Local = {
   aniOf(name) {
     if (!(name in this.ani) || this.names.some(o => o !== name && this.ani[o] === this.ani[name])) {
       const used = this.names.filter(o => o !== name && o in this.ani).map(o => this.ani[o]);
-      this.ani[name] = ANIMALS.findIndex((_, i) => !used.includes(i)); store.set("localAni", this.ani);
+      this.ani[name] = COLORS.findIndex((_, i) => !used.includes(i)); store.set("localAni", this.ani);
     }
     return this.ani[name];
   },
@@ -2709,12 +2648,12 @@ const Local = {
     <div class="top"><button class="alt small" id="back">Voltar</button><h3>Um celular só</h3></div>
     <div class="panel">
       <h3>Jogadores <span class="pill">${L.names.length}/${MAX}</span></h3>
-      <ul class="players">${L.names.map((n, i) => `<li><button class="alt small ab" data-n="${esc(n)}" style="padding:2px;min-height:44px;box-shadow:none" aria-label="Trocar bichinho de ${esc(n)}">${av(n, L.aniOf(n))}</button>${esc(n)}${L.pts[n] ? ` <span class="pill">${L.pts[n]} pts</span>` : ""}<button class="alt small x" data-i="${i}" aria-label="Remover ${esc(n)}">Tirar</button></li>`).join("")}</ul>
+      <ul class="players">${L.names.map((n, i) => `<li><button class="alt small ab" data-n="${esc(n)}" style="padding:2px;min-height:44px;box-shadow:none" aria-label="Trocar cor de ${esc(n)}">${av(n, L.aniOf(n))}</button>${esc(n)}${L.pts[n] ? ` <span class="pill">${L.pts[n]} pts</span>` : ""}<button class="alt small x" data-i="${i}" aria-label="Remover ${esc(n)}">Tirar</button></li>`).join("")}</ul>
       ${L.names.length < MAX ? `<div class="row"><input id="pn" maxlength="14" placeholder="Nome do jogador"><button class="ice small" id="add" style="flex:0 0 auto">Adicionar</button></div>` : ""}
       ${hasPts ? `<button class="alt small" id="zero">Zerar placar</button>` : ""}
     </div>
     <div class="panel">${settingsHTML(L.s)}</div>
-    <p class="note">Toque no bichinho de cada jogador para trocar.</p>
+    <p class="note">Toque na bolinha de cada jogador para trocar a cor.</p>
     <button id="go" ${L.names.length < MIN ? "disabled" : ""}>${L.n && L.n < L.total ? `Continuar partida (rodada ${L.n + 1}/${L.total})` : "Começar partida"}</button>
     ${L.names.length < MIN ? `<p class="note">Precisa de pelo menos ${MIN} jogadores.</p>` : ""}`;
     $("#back").onclick = () => home();
@@ -2744,7 +2683,7 @@ const Local = {
     scrollTo(0, 0);
     app.innerHTML = `
     <div class="top"><button class="alt small" id="back">Sair</button><h3>Rodada ${L.n}/${L.total}</h3><span class="pill">${i + 1}/${L.names.length}</span></div>
-    <div class="hero" style="padding-top:30px"><div class="big-ani" style="width:120px">${animal(L.aniOf(name))}</div>
+    <div class="hero" style="padding-top:30px">${av(name, L.aniOf(name)).replace('class="av"', 'class="av" style="width:90px;height:90px;font-size:42px;background:' + COLORS[L.aniOf(name)] + '"')}
     <p class="mute">Passe o celular para</p><h1>${esc(name)}</h1></div>
     <button id="me">Sou ${esc(name)}, quero ver</button>`;
     $("#back").onclick = () => L.setup();
@@ -2793,7 +2732,7 @@ const Local = {
     scrollTo(0, 0);
     app.innerHTML = `
     <div class="top"><h3>Votação secreta</h3><span class="pill">${i + 1}/${L.names.length}</span></div>
-    <div class="hero" style="padding-top:30px"><div class="big-ani" style="width:120px">${animal(L.aniOf(name))}</div><p class="mute">Passe o celular para</p><h1>${esc(name)}</h1></div>
+    <div class="hero" style="padding-top:30px">${av(name, L.aniOf(name)).replace('class="av"', 'class="av" style="width:90px;height:90px;font-size:42px;background:' + COLORS[L.aniOf(name)] + '"')}<p class="mute">Passe o celular para</p><h1>${esc(name)}</h1></div>
     <button id="me">Sou ${esc(name)}, quero votar</button>`;
     $("#me").onclick = () => L.voteOne();
   },
@@ -3074,7 +3013,7 @@ const Room = {
       ${h.host ? `<div class="qr">${qrSVG(roomLink(v.code))}</div><p class="note">Os amigos escaneiam o QR com a câmera e já entram na sala. Ou abrem o jogo e digitam o código.</p>` : `<p class="note">Esperando quem criou a sala começar.</p>`}</div>
       <div class="panel"><h3>Jogadores</h3><ul class="players">${v.players.map((p, i) => `<li>${av(p.name, p.c)}${esc(p.name)}${p.id === v.you ? ' <span class="pill">você</span>' : ""}${p.id === "host" ? ' <span class="pill">dono</span>' : ""}${p.pts ? ` <span class="pill">${p.pts} pts</span>` : ""}${h.host && p.id !== "host" ? `<button class="alt small x" data-k="${esc(p.id)}">Tirar</button>` : ""}</li>`).join("")}</ul>
       ${h.host && hasPts ? `<button class="alt small" id="zero">Zerar placar</button>` : ""}</div>
-      <div class="panel"><h3>Seu bichinho</h3>${swatches(me.c, v.players.map(p => p.c))}</div>
+      <div class="panel"><h3>Sua cor</h3>${swatches(me.c, v.players.map(p => p.c))}</div>
       ${h.host ? `<div class="panel">${settingsHTML(h.settings)}</div><button id="go" ${enough ? "" : "disabled"}>${v.matchOn ? `Continuar partida (rodada ${v.n + 1}/${v.total})` : "Começar partida"}</button>${enough ? "" : `<p class="note">Precisa de pelo menos ${MIN} jogadores.</p>`}` : ""}`;
       bindLeave();
       app.querySelectorAll(".sw button").forEach(b => b.onclick = () => h.onColor(+b.dataset.c));
