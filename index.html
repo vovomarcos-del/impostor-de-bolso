@@ -76,12 +76,32 @@ body.rk main{padding-right:84px}
 #rank .av{width:32px;height:32px;font-size:15px}
 #rank b{font:700 17px/1 Fredoka,sans-serif}
 #rank small{font-size:11px;color:var(--mute);max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pill{display:inline-block;background:var(--card);border-radius:999px;padding:4px 12px;font-weight:800;font-size:15px}
+body.ch main{padding-bottom:96px}
+#chatbtn{position:fixed;left:12px;bottom:14px;width:auto;min-height:52px;padding:0 20px;z-index:8;background:var(--ice);color:#14213d;box-shadow:0 5px 0 #3f9bbd;display:flex;align-items:center;gap:8px}
+#chatbtn.live{background:#8ce99a;box-shadow:0 5px 0 #4c9a5a}
+#chatbtn[hidden],#chat[hidden]{display:none}
+#chatbtn .badge{background:var(--acc);color:#fff;border-radius:999px;min-width:24px;height:24px;display:grid;place-items:center;font-size:13px;padding:0 6px}
+#chat{position:fixed;left:0;right:0;bottom:0;max-height:72vh;z-index:10;background:var(--bg2);border-top:3px solid var(--line);border-radius:22px 22px 0 0;padding:14px 14px 16px;display:flex;flex-direction:column;gap:10px;max-width:560px;margin:0 auto;box-shadow:0 -10px 40px #0009}
+.chead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.vbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--card);border-radius:16px;padding:10px}
+.vwho{display:flex;gap:4px;flex:1 1 100%;flex-wrap:wrap;align-items:center;min-height:34px}
+.vwho .av{width:30px;height:30px;font-size:14px}
+.clog{overflow:auto;flex:1;min-height:120px;max-height:40vh;display:grid;gap:8px;align-content:start}
+.clog p{display:flex;gap:8px;align-items:flex-start;margin:0}
+.clog p span{background:var(--card);border-radius:14px;padding:6px 10px;display:grid;overflow-wrap:anywhere}
+.clog p.me span{background:#4a3480}
+.clog b{font-size:13px;color:var(--mute)}
+.clog .av{width:28px;height:28px;font-size:13px;margin-top:2px}
+.cform{display:flex;gap:8px}
+.pill{white-space:nowrap;display:inline-block;background:var(--card);border-radius:999px;padding:4px 12px;font-weight:800;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
 <aside id="rank" hidden aria-label="Ranking de pontos"></aside>
+<button id="chatbtn" hidden aria-label="Abrir chat"></button>
+<section id="chat" hidden aria-label="Chat da sala"></section>
+<div id="voices" hidden></div>
 <main id="app"><div class="hero"><h1>Impostor de Bolso</h1><p class="mute">Carregando…</p></div></main>
 
 <script>
@@ -2459,7 +2479,7 @@ const defaultSettings = () => ({ rounds: 5, ...store.get("settings", { cats: [],
    TELA INICIAL
    ====================================================== */
 function home(msg) {
-  stopTimer(); RANK = null; paintRank();
+  stopTimer(); RANK = null; paintRank(); Chat.reset();
   app.innerHTML = `
   <div class="hero">${MASK}<h1>Impostor de Bolso</h1>
   <p class="mute">Todo mundo recebe a mesma palavra secreta. O impostor não. Descubra quem está blefando.</p></div>
@@ -2488,7 +2508,7 @@ function home(msg) {
 }
 
 /* ---------- painel de configurações (reaproveitado) ---------- */
-function settingsHTML(s) {
+function settingsHTML(s, online) {
   return `
   <h3>Categorias</h3>
   <div class="chips">${Object.keys(CATS).map(c => `<label class="chip"><input type="checkbox" value="${esc(c)}" ${s.cats.includes(c) ? "checked" : ""}>${esc(c)}</label>`).join("")}</div>
@@ -2497,16 +2517,19 @@ function settingsHTML(s) {
     <label>Rodadas<select id="sRounds">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join("")}</select></label>
     <label>Tempo de conversa<select id="sSecs"><option value="0">Sem relógio</option><option value="120">2 min</option><option value="180">3 min</option><option value="300">5 min</option></select></label>
   </div>
-  <label class="toggle">Impostor vê a categoria<input type="checkbox" id="sHint" ${s.hint ? "checked" : ""}></label>`;
+  <label class="toggle">Impostor vê a categoria<input type="checkbox" id="sHint" ${s.hint ? "checked" : ""}></label>
+  ${online ? `<label>Chat da sala<select id="sChat">${Object.entries(CHAT_MODES).map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select></label>` : ""}`;
 }
 function bindSettings(s) {
   $("#sSecs").value = String(s.secs); $("#sRounds").value = String(s.rounds);
+  if ($("#sChat")) $("#sChat").value = s.chat || "both";
   const read = () => {
     s.cats = [...document.querySelectorAll(".chips input:checked")].map(i => i.value);
     s.secs = +$("#sSecs").value; s.rounds = Math.min(10, Math.max(1, +$("#sRounds").value)); s.hint = $("#sHint").checked;
-    store.set("settings", s);
+    if ($("#sChat")) { s.chat = $("#sChat").value; if (s.onChat) s.onChat(); }
+    store.set("settings", { ...s, onChat: undefined });
   };
-  app.querySelectorAll(".chips input,#sSecs,#sRounds,#sHint").forEach(e => e.onchange = read);
+  app.querySelectorAll(".chips input,#sSecs,#sRounds,#sHint,#sChat").forEach(e => e.onchange = read);
   return read;
 }
 
@@ -2791,7 +2814,7 @@ const Host = {
   start(name) {
     if (noPeer()) return;
     const H = this;
-    Object.assign(H, { name, s: defaultSettings(), players: [{ id: "host", name, pts: 0, c: store.get("color", 0) }], ready: {}, conns: {}, phase: "lobby", round: null, votes: {}, choices: {}, result: null, endAt: 0, n: 0, talk: 0, order: [] });
+    Object.assign(H, { name, s: defaultSettings(), players: [{ id: "host", name, pts: 0, c: store.get("color", 0) }], ready: {}, chat: [], conns: {}, phase: "lobby", round: null, votes: {}, choices: {}, result: null, endAt: 0, n: 0, talk: 0, order: [] });
     H.code = makeCode();
     app.innerHTML = `<div class="hero">${MASK}<p class="mute">Criando sala…</p></div>`;
     H.peer = new Peer(PREFIX + H.code, peerOpts());
@@ -2801,6 +2824,18 @@ const Host = {
       if (H.phase === "lobby" && !H.opened) home("Não deu para criar a sala (" + e.type + "). Confira a internet.");
     });
     H.peer.on("connection", c => H.onConn(c));
+    H.s.chat = H.s.chat || "both";
+    H.s.onChat = () => H.sync();
+    Chat.bindPeer(H.peer);
+  },
+  say(id, text) {
+    const H = this, p = H.players.find(p => p.id === id);
+    text = String(text || "").trim().slice(0, 200);
+    if (!p || !text || H.s.chat === "voice") return;
+    const m = { id: p.id, name: p.name, c: p.c, text };
+    H.chat.push(m); if (H.chat.length > 60) H.chat.shift();
+    for (const k in H.conns) { try { H.conns[k].open && H.conns[k].send({ t: "chat", m }); } catch {} }
+    Chat.add(m);
   },
   onConn(c) {
     const H = this;
@@ -2829,16 +2864,20 @@ const Host = {
         const was = old.id; delete H.conns[was]; old.id = c.peer; old.off = false; H.conns[c.peer] = c;
         if (H.round) H.round.impostors = H.round.impostors.map(x => x === was ? c.peer : x);
         H.order = H.order.map(x => x === was ? c.peer : x);
+        old.voice = false; c.send({ t: "chatlog", list: H.chat });
         H.sync(); return;
       }
       if (H.phase !== "lobby") { c.send({ t: "deny", why: "A rodada já começou. Espere acabar e entre de novo." }); setTimeout(() => c.close(), 500); return; }
       if (H.players.length >= MAX) { c.send({ t: "deny", why: "A sala está cheia (" + MAX + " pessoas)." }); setTimeout(() => c.close(), 500); return; }
       let final = nm, k = 2; while (H.players.some(p => p.name.toLowerCase() === final.toLowerCase())) final = nm + " " + k++;
       H.conns[c.peer] = c; H.players.push({ id: c.peer, name: final, key: String(m.key || ""), pts: 0, c: H.freeColor(+m.c) });
+      c.send({ t: "chatlog", list: H.chat });
       vibe(30); H.sync();
     }
     if (m.t === "vote" && H.phase === "vote" && H.has(c.peer) && H.has(m.target) && m.target !== c.peer) { H.votes[c.peer] = m.target; H.checkVotes(); }
     if (m.t === "color" && H.phase === "lobby") H.setColor(c.peer, +m.c);
+    if (m.t === "say") H.say(c.peer, m.text);
+    if (m.t === "voice") { const p = H.players.find(p => p.id === c.peer); if (p) { p.voice = !!m.on && H.s.chat !== "text"; H.sync(); } }
     if (m.t === "ready" && H.phase === "result" && H.has(c.peer)) { H.ready[c.peer] = true; H.sync(); }
     if (m.t === "choice" && H.phase === "choice" && H.has(c.peer) && (m.v === "d" || m.v === "c")) { H.choices[c.peer] = m.v; H.checkChoices(); }
   },
@@ -2847,7 +2886,7 @@ const Host = {
     if (!H.conns[id]) return;
     delete H.conns[id];
     if (H.phase === "lobby") H.players = H.players.filter(p => p.id !== id);
-    else { const p = H.players.find(p => p.id === id); if (p) p.off = true; }
+    else { const p = H.players.find(p => p.id === id); if (p) { p.off = true; p.voice = false; } }
     H.sync();
     if (H.phase === "vote") H.checkVotes(); else if (H.phase === "choice") H.checkChoices();
   },
@@ -2882,7 +2921,7 @@ const Host = {
   },
   view(id) {
     const H = this, r = H.round;
-    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off, pts: p.pts, c: p.c })), you: id, n: H.n, total: H.total || H.s.rounds, matchOn: !!H.matchOn, talk: H.talk, hint: H.s.hint, secs: H.s.secs };
+    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off, pts: p.pts, c: p.c, voice: !!p.voice })), chat: H.s.chat || "both", hostPeer: H.peer && H.peer.id, you: id, n: H.n, total: H.total || H.s.rounds, matchOn: !!H.matchOn, talk: H.talk, hint: H.s.hint, secs: H.s.secs };
     if (r && H.phase !== "lobby") {
       v.role = { impostor: r.impostors.includes(id), cat: r.cat, word: r.impostors.includes(id) ? "" : r.word };
       v.order = H.order; v.left = H.endAt ? H.endAt - Date.now() : 0;
@@ -2906,6 +2945,8 @@ const Host = {
     Room.draw(H.view("host"), {
       host: true,
       settings: H.s,
+      onSay: t => H.say("host", t),
+      onVoice: on => { H.players[0].voice = on && H.s.chat !== "text"; H.sync(); },
       onStart: () => H.begin(),
       onTalked: () => { H.phase = "choice"; H.choices = {}; stopTimer(); H.sync(); },
       onChoice: x => { H.choices.host = x; H.checkChoices(); },
@@ -2919,7 +2960,7 @@ const Host = {
       onFinal: () => { H.phase = "final"; H.matchOn = false; H.sync(); },
       onNew: () => { H.phase = "lobby"; H.round = null; H.matchOn = false; H.players = H.players.filter(p => !p.off || p.id === "host"); H.players.forEach(p => p.pts = 0); H.sync(); },
       onKick: id => { const c = H.conns[id]; if (c) { c.send({ t: "deny", why: "Você saiu da sala." }); setTimeout(() => c.close(), 300); } delete H.conns[id]; H.players = H.players.filter(p => p.id !== id); H.sync(); },
-      onLeave: () => { for (const id in H.conns) { try { H.conns[id].send({ t: "deny", why: "Quem criou a sala encerrou o jogo." }); } catch {} } setTimeout(() => { try { H.peer.destroy(); } catch {} }, 300); home(); },
+      onLeave: () => { Chat.reset(); for (const id in H.conns) { try { H.conns[id].send({ t: "deny", why: "Quem criou a sala encerrou o jogo." }); } catch {} } setTimeout(() => { try { H.peer.destroy(); } catch {} }, 300); home(); },
     });
   },
 };
@@ -2947,6 +2988,7 @@ const Guest = {
     app.innerHTML = `<div class="hero">${MASK}<p class="mute">Procurando a sala ${esc(code)}…</p></div>`;
     G.peer = new Peer(peerOpts());
     G.peer.on("open", () => G.connect());
+    Chat.bindPeer(G.peer);
     G.peer.on("error", e => {
       if (e.type === "peer-unavailable") home("Não achei a sala " + code + ". Confira o código.");
       else if (!G.done) home("Problema de conexão (" + e.type + "). Confira a internet.");
@@ -2961,6 +3003,8 @@ const Guest = {
       if (!m || typeof m !== "object") return;
       if (m.t === "deny") { G.done = true; try { G.peer.destroy(); } catch {} home(m.why); return; }
       if (m.t === "state") G.draw(m);
+      if (m.t === "chat") Chat.add(m.m);
+      if (m.t === "chatlog") Chat.load(m.list);
     });
     c.on("close", () => { if (!G.done) { G.done = true; try { G.peer.destroy(); } catch {} home("A conexão com a sala caiu."); } });
   },
@@ -2972,7 +3016,9 @@ const Guest = {
       onChoice: x => G.c.send({ t: "choice", v: x }),
       onColor: c => { store.set("color", c); G.c.send({ t: "color", c }); },
       onReady: () => G.c.send({ t: "ready" }),
-      onLeave: () => { G.done = true; try { G.c.close(); G.peer.destroy(); } catch {} home(); },
+      onSay: t => G.c.send({ t: "say", text: t }),
+      onVoice: on => G.c.send({ t: "voice", on }),
+      onLeave: () => { G.done = true; Chat.reset(); try { G.c.close(); G.peer.destroy(); } catch {} home(); },
     });
   },
 };
@@ -2986,6 +3032,136 @@ function qrSVG(text) {
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + m},${r + m}h1v1h-1z`;
   return `<svg viewBox="0 0 ${n + 2 * m} ${n + 2 * m}" role="img" aria-label="QR code da sala" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;
 }
+
+/* ======================================================
+   CHAT DA SALA: texto e/ou voz (o criador escolhe)
+   Texto passa pelo criador; voz vai direto entre os celulares (WebRTC).
+   ====================================================== */
+const CHAT_MODES = { both: "Voz e texto", text: "Só texto", voice: "Só voz" };
+const Chat = {
+  log: [], unread: 0, open: false, mode: "both", h: null, v: null,
+  stream: null, calls: {}, muted: false, inVoice: false, peer: null,
+  reset() {
+    this.leaveVoice(); this.log = []; this.unread = 0; this.open = false; this.v = null; this.h = null; this.peer = null;
+    $("#chatbtn").hidden = true; $("#chat").hidden = true; $("#chat").dataset.k = ""; document.body.classList.remove("ch");
+  },
+  bindPeer(peer) {
+    if (this.peer === peer) return;
+    this.peer = peer;
+    peer.on("call", call => this.incoming(call));
+  },
+  update(v, h) {
+    this.v = v; this.h = h; this.mode = v.chat || "both";
+    if (!this.hasVoice() && this.inVoice) this.leaveVoice(true);
+    if (this.inVoice) this.syncCalls();
+    $("#chatbtn").hidden = false; document.body.classList.add("ch");
+    this.paint();
+  },
+  hasText() { return this.mode !== "voice"; },
+  hasVoice() { return this.mode !== "text"; },
+  load(list) { this.log = (list || []).slice(-60); this.paint(); },
+  add(m) {
+    this.log.push(m); if (this.log.length > 60) this.log.shift();
+    if (!this.open && m.id !== (this.v && this.v.you)) { this.unread++; vibe(15); }
+    this.paint();
+  },
+  toggle(x) { this.open = x ?? !this.open; if (this.open) this.unread = 0; this.paint(); if (this.open && $("#cin")) $("#cin").focus(); },
+  paint() {
+    const btn = $("#chatbtn"), box = $("#chat");
+    if (!this.v) return;
+    const voiceN = this.v.players.filter(p => p.voice && !p.off).length;
+    btn.innerHTML = `${this.hasText() ? "Chat" : "Voz"}${this.inVoice ? (this.muted ? " · mudo" : " · no ar") : ""}${this.unread ? `<span class="badge">${this.unread}</span>` : ""}`;
+    btn.classList.toggle("live", this.inVoice && !this.muted);
+    box.hidden = !this.open;
+    if (!this.open) return;
+    // monta a estrutura uma vez (assim o campo de texto não perde o foco)
+    const key = this.mode;
+    if (box.dataset.k !== key) {
+      box.dataset.k = key;
+      box.innerHTML = `<div class="chead"><h3>${CHAT_MODES[this.mode]}</h3><button class="alt small" id="cclose">Fechar</button></div>
+        ${this.hasVoice() ? `<div class="vbar" id="vbar"></div>` : ""}
+        ${this.hasText() ? `<div class="clog" id="clog"></div><form id="cform" class="cform"><input id="cin" maxlength="200" placeholder="Escreva uma mensagem" autocomplete="off"><button class="small" style="flex:0 0 auto">Enviar</button></form>` : ""}`;
+      $("#cclose").onclick = () => this.toggle(false);
+      const f = $("#cform");
+      if (f) f.onsubmit = e => { e.preventDefault(); const t = $("#cin").value.trim().slice(0, 200); if (!t) return; $("#cin").value = ""; this.h.onSay(t); $("#cin").focus(); };
+    }
+    const vb = $("#vbar");
+    if (vb) {
+      vb.innerHTML = `<div class="vwho">${this.v.players.filter(p => p.voice && !p.off).map(p => av(p.name, p.c)).join("") || '<span class="mute">Ninguém na voz ainda</span>'}</div>
+      ${this.inVoice
+        ? `<button class="${this.muted ? "" : "alt"} small" id="vmute">${this.muted ? "Ligar microfone" : "Ficar mudo"}</button><button class="alt small" id="vleave">Sair da voz</button>`
+        : `<button class="ice small" id="vjoin">Entrar na voz${voiceN ? ` (${voiceN})` : ""}</button>`}
+      ${this.err ? `<p class="note" style="flex-basis:100%">${esc(this.err)}</p>` : ""}`;
+      const j = $("#vjoin"); if (j) j.onclick = () => this.joinVoice();
+      const mu = $("#vmute"); if (mu) mu.onclick = () => this.setMute(!this.muted);
+      const lv = $("#vleave"); if (lv) lv.onclick = () => this.leaveVoice(true);
+    }
+    const lg = $("#clog");
+    if (lg) {
+      const n = this.log.length + "|" + (this.log[this.log.length - 1] || {}).text;
+      if (lg.dataset.n !== n) {
+        lg.dataset.n = n;
+        lg.innerHTML = this.log.length ? this.log.map(m => `<p class="${m.id === this.v.you ? "me" : ""}">${av(m.name, m.c)}<span><b>${esc(m.name)}</b>${esc(m.text)}</span></p>`).join("") : '<p class="mute" style="justify-content:center">Nenhuma mensagem ainda.</p>';
+        lg.scrollTop = lg.scrollHeight;
+      }
+    }
+  },
+  /* ----- voz ----- */
+  peerOf(id) { return id === "host" ? this.v.hostPeer : id; },
+  async joinVoice() {
+    this.err = "";
+    try {
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    } catch (e) {
+      this.err = "Não deu para usar o microfone. Libere o microfone para este site nas configurações do navegador.";
+      this.paint(); return;
+    }
+    this.inVoice = true; this.muted = false;
+    this.h.onVoice(true);
+    // quem entra liga para quem já está na voz
+    this.v.players.filter(p => p.voice && !p.off && p.id !== this.v.you).forEach(p => this.callTo(p.id));
+    this.paint();
+  },
+  leaveVoice(tell) {
+    Object.values(this.calls).forEach(c => { try { c.call.close(); } catch {} c.audio && c.audio.remove(); });
+    this.calls = {};
+    if (this.stream) this.stream.getTracks().forEach(t => t.stop());
+    this.stream = null;
+    const was = this.inVoice; this.inVoice = false; this.muted = false;
+    if (tell && was && this.h) this.h.onVoice(false);
+    this.paint();
+  },
+  setMute(m) { this.muted = m; if (this.stream) this.stream.getAudioTracks().forEach(t => t.enabled = !m); this.paint(); },
+  callTo(id) {
+    if (this.calls[id] || !this.peer) return;
+    const call = this.peer.call(this.peerOf(id), this.stream, { metadata: { from: this.v.you } });
+    if (call) this.track(id, call);
+  },
+  incoming(call) {
+    const id = (call.metadata && call.metadata.from) || call.peer;
+    if (!this.inVoice || !this.stream) { call.close(); return; }
+    if (this.calls[id]) { // os dois ligaram ao mesmo tempo: fica a ligação de quem tem o id menor
+      if (String(id) < String(this.v.you)) { try { this.calls[id].call.close(); } catch {} this.calls[id].audio && this.calls[id].audio.remove(); delete this.calls[id]; }
+      else { call.close(); return; }
+    }
+    call.answer(this.stream);
+    this.track(id, call);
+  },
+  track(id, call) {
+    const c = { call, audio: null }; this.calls[id] = c;
+    call.on("stream", s => {
+      if (!c.audio) { c.audio = document.createElement("audio"); c.audio.autoplay = true; c.audio.setAttribute("playsinline", ""); c.audio.dataset.peer = id; $("#voices").appendChild(c.audio); }
+      c.audio.srcObject = s; c.audio.play().catch(() => {});
+    });
+    const end = () => { if (this.calls[id] === c) { c.audio && c.audio.remove(); delete this.calls[id]; } };
+    call.on("close", end); call.on("error", end);
+  },
+  syncCalls() { // fecha a voz de quem saiu
+    const on = new Set(this.v.players.filter(p => p.voice && !p.off).map(p => p.id));
+    Object.keys(this.calls).forEach(id => { if (!on.has(id)) { try { this.calls[id].call.close(); } catch {} this.calls[id].audio && this.calls[id].audio.remove(); delete this.calls[id]; } });
+  },
+};
+$("#chatbtn").onclick = () => Chat.toggle();
 
 /* ----- telas da sala (mesmas para quem cria e quem entra) ----- */
 const Room = {
@@ -3001,6 +3177,7 @@ const Room = {
     const live = v.players.filter(p => !p.off);
     RANK = { rows: v.players.map(p => ({ name: p.name, pts: p.pts, c: p.c, me: p.id === v.you })) };
     paintRank();
+    Chat.update(v, h);
 
     if (v.phase === "lobby") {
       stopTimer();
@@ -3011,10 +3188,10 @@ const Room = {
       <div class="top">${leave}<h3>Sala</h3><span class="pill">${v.players.length}/${MAX}</span></div>
       <div class="panel" style="text-align:center"><p class="mute">Código da sala</p><p class="code">${esc(v.code)}</p>
       ${h.host ? `<div class="qr">${qrSVG(roomLink(v.code))}</div><p class="note">Os amigos escaneiam o QR com a câmera e já entram na sala. Ou abrem o jogo e digitam o código.</p>` : `<p class="note">Esperando quem criou a sala começar.</p>`}</div>
-      <div class="panel"><h3>Jogadores</h3><ul class="players">${v.players.map((p, i) => `<li>${av(p.name, p.c)}${esc(p.name)}${p.id === v.you ? ' <span class="pill">você</span>' : ""}${p.id === "host" ? ' <span class="pill">dono</span>' : ""}${p.pts ? ` <span class="pill">${p.pts} pts</span>` : ""}${h.host && p.id !== "host" ? `<button class="alt small x" data-k="${esc(p.id)}">Tirar</button>` : ""}</li>`).join("")}</ul>
+      <div class="panel"><h3>Jogadores</h3><ul class="players">${v.players.map((p, i) => `<li>${av(p.name, p.c)}${esc(p.name)}${p.id === v.you ? ' <span class="pill">você</span>' : ""}${p.id === "host" ? ' <span class="pill">dono</span>' : ""}${p.voice ? ' <span class="pill" style="background:#8ce99a;color:#14213d">na voz</span>' : ""}${p.pts ? ` <span class="pill">${p.pts} pts</span>` : ""}${h.host && p.id !== "host" ? `<button class="alt small x" data-k="${esc(p.id)}">Tirar</button>` : ""}</li>`).join("")}</ul>
       ${h.host && hasPts ? `<button class="alt small" id="zero">Zerar placar</button>` : ""}</div>
       <div class="panel"><h3>Sua cor</h3>${swatches(me.c, v.players.map(p => p.c))}</div>
-      ${h.host ? `<div class="panel">${settingsHTML(h.settings)}</div><button id="go" ${enough ? "" : "disabled"}>${v.matchOn ? `Continuar partida (rodada ${v.n + 1}/${v.total})` : "Começar partida"}</button>${enough ? "" : `<p class="note">Precisa de pelo menos ${MIN} jogadores.</p>`}` : ""}`;
+      ${h.host ? `<div class="panel">${settingsHTML(h.settings, true)}</div><button id="go" ${enough ? "" : "disabled"}>${v.matchOn ? `Continuar partida (rodada ${v.n + 1}/${v.total})` : "Começar partida"}</button>${enough ? "" : `<p class="note">Precisa de pelo menos ${MIN} jogadores.</p>`}` : ""}`;
       bindLeave();
       app.querySelectorAll(".sw button").forEach(b => b.onclick = () => h.onColor(+b.dataset.c));
       if (h.host) {
