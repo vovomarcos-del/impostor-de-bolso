@@ -94,6 +94,8 @@ body.ch main{padding-bottom:96px}
 .clog b{font-size:13px;color:var(--mute)}
 .clog .av{width:28px;height:28px;font-size:13px;margin-top:2px}
 .cform{display:flex;gap:8px}
+#fw{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+main{position:relative;z-index:1}
 .pill{white-space:nowrap;display:inline-block;background:var(--card);border-radius:999px;padding:4px 12px;font-weight:800;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -327,7 +329,33 @@ function finalHTML(rows, meId) {
   else if (iWon) hero = `<div style="text-align:center;display:grid;gap:8px;padding-top:24px"><h1 style="color:var(--gold)">Você ganhou!</h1><p class="mute">${win.length > 1 ? `Empatado com ${esc(win.filter(r => r.id !== meId).map(r => r.name).join(" e "))}, ` : ""}${top} pontos</p></div>`;
   else hero = `<div style="text-align:center;display:grid;gap:8px;padding-top:24px"><h1>Você perdeu</h1><p class="mute">${esc(wn)} ${win.length > 1 ? "ganharam" : "ganhou"} com ${top} pontos. Você fez ${me.pts}.</p></div>`;
   const list = rows.slice().sort((a, b) => b.pts - a.pts).map((r, i) => `<li>${av(r.name, r.c)}${esc(r.name)}${r.pts === top ? ' <span class="pill" style="background:var(--gold);color:#14213d">campeão</span>' : ""}<b style="margin-left:auto;font:700 22px Fredoka,sans-serif">${r.pts}</b></li>`).join("");
-  return hero + `<div class="panel"><h3>Placar final</h3><ul class="players">${list}</ul></div>`;
+  return (iWon || !me ? `<canvas id="fw" aria-hidden="true"></canvas>` : "") + hero + `<div class="panel"><h3>Placar final</h3><ul class="players">${list}</ul></div>`;
+}
+
+/* ---------- fogos de artifício na tela de quem ganhou ---------- */
+function fireworks() {
+  const cv = $("#fw"); if (!cv) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) { cv.remove(); return; }
+  const ctx = cv.getContext("2d"), dpr = Math.min(2, devicePixelRatio || 1);
+  const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  size(); addEventListener("resize", size);
+  const cols = ["#ffd166", "#ff4d6d", "#4cc9f0", "#8ce99a", "#b197fc", "#ffa94d", "#ffffff"];
+  const rockets = [], sparks = [];
+  let last = 0, next = 0;
+  const launch = () => rockets.push({ x: (0.15 + Math.random() * 0.7) * cv.width, y: cv.height, vy: -(9 + Math.random() * 4) * dpr, top: (0.15 + Math.random() * 0.6) * cv.height, c: cols[Math.floor(Math.random() * cols.length)] });
+  const boom = r => { const n = 60 + Math.floor(Math.random() * 30); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, sp = (2 + Math.random() * 3.5) * dpr; sparks.push({ x: r.x, y: r.y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, c: Math.random() < 0.25 ? "#fff" : r.c }); } };
+  const step = t => {
+    if (!cv.isConnected) { removeEventListener("resize", size); return; }
+    const dt = Math.min(2, (t - last) / 16.7 || 1); last = t;
+    ctx.globalCompositeOperation = "destination-out"; ctx.fillStyle = "rgba(0,0,0,.22)"; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalCompositeOperation = "lighter";
+    if (t > next) { launch(); if (Math.random() < 0.4) launch(); next = t + 450 + Math.random() * 600; }
+    for (let i = rockets.length - 1; i >= 0; i--) { const r = rockets[i]; r.y += r.vy * dt; ctx.fillStyle = r.c; ctx.fillRect(r.x - dpr, r.y, 2 * dpr, 6 * dpr); if (r.y <= r.top) { boom(r); rockets.splice(i, 1); } }
+    for (let i = sparks.length - 1; i >= 0; i--) { const p = sparks[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 0.06 * dpr * dt; p.vx *= 0.985; p.life -= 0.012 * dt; if (p.life <= 0) { sparks.splice(i, 1); continue; } ctx.globalAlpha = p.life; ctx.fillStyle = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, 2.2 * dpr, 0, 7); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
 }
 
 /* ======================================================
@@ -489,6 +517,7 @@ const Local = {
     const L = this;
     scrollTo(0, 0); vibe([100, 60, 100, 60, 200]);
     app.innerHTML = finalHTML(L.rows(), null) + `<button id="nw">Nova partida</button>`;
+    fireworks();
     L.n = 0;
     $("#nw").onclick = () => L.setup();
   },
@@ -1001,7 +1030,7 @@ const Room = {
       vibe(me && me.pts === top ? [100, 60, 100, 60, 250] : 300);
       app.innerHTML = `<div class="top">${leave}<h3>Fim da partida</h3></div>` + finalHTML(rows, v.you) +
         (h.host ? `<button id="nw">Nova partida</button>` : `<p class="note">Quem criou a sala começa a próxima partida.</p>`);
-      bindLeave();
+      fireworks(); bindLeave();
       if (h.host) $("#nw").onclick = h.onNew;
     }
   },
