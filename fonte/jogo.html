@@ -96,6 +96,7 @@ body.ch main{padding-bottom:96px}
 .cform{display:flex;gap:8px}
 #fw{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 main{position:relative;z-index:1}
+.ver{margin-top:auto;padding-top:24px;text-align:center;font-size:11px;color:#8573b5;opacity:.8}
 .pill{white-space:nowrap;display:inline-block;background:var(--card);border-radius:999px;padding:4px 12px;font-weight:800;font-size:15px}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -183,7 +184,8 @@ function home(msg) {
     <div class="row"><button id="bHost">Criar sala</button><button id="bJoin" class="ice">Entrar com código</button></div>
   </div>
   <button id="bLocal" class="alt">Jogar passando um celular só</button>
-  <p class="note">Sala online: até ${MAX} pessoas, cada uma no seu celular, com internet.<br>Um celular só: funciona sem internet.</p>`;
+  <p class="note">Sala online: até ${MAX} pessoas, cada uma no seu celular, com internet.<br>Um celular só: funciona sem internet.</p>
+  <p class="ver">Versão __VERSAO__ · atualizado em __DATA__</p>`;
   const nm = $("#nm"); nm.value = store.get("name", "");
   let col = store.get("color", 0);
   const drawSw = () => { $("#hsw").innerHTML = swatches(col); $("#hsw").querySelectorAll("button").forEach(b => b.onclick = () => { col = +b.dataset.c; store.set("color", col); drawSw(); }); };
