@@ -29,6 +29,7 @@ button:active{transform:translateY(3px);box-shadow:0 2px 0 #b3264a}
 button.alt{background:var(--card);box-shadow:0 5px 0 #1a0f33;color:var(--ink)}
 button.ice{background:var(--ice);color:#14213d;box-shadow:0 5px 0 #3f9bbd}
 button.small{min-height:44px;width:auto;font-size:15px;padding:0 14px;box-shadow:0 3px 0 #1a0f33}
+.next{min-height:72px;font-size:24px;letter-spacing:.04em}
 button:disabled{opacity:.45;cursor:not-allowed}
 button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 input,select{font:700 17px Nunito,sans-serif;width:100%;min-height:52px;border-radius:14px;border:2px solid var(--line);background:#140b28;color:var(--ink);padding:0 14px}
@@ -2598,10 +2599,11 @@ function boardHTML(rows, title) {
   const s = rows.slice().sort((a, b) => b.pts - a.pts);
   return `<div class="panel"><h3>${esc(title || "Placar")}</h3><ul class="players">${s.map((p, i) => `<li>${av(p.name, p.c ?? i)}${esc(p.name)}${p.gain ? ` <span class="pill" style="background:var(--gold);color:#14213d">+${p.gain}</span>` : ""}<b style="margin-left:auto;font:700 22px Fredoka,sans-serif">${p.pts}</b></li>`).join("")}</ul></div>`;
 }
-function orderHTML(order, names, talk) {
+function orderHTML(order, names, talk, cur) {
+  cur = cur || 0;
   return `<div class="panel"><h3>Ordem de fala${talk > 1 ? ` <span class="pill">volta ${talk}</span>` : ""}</h3>
-  <ol class="players" style="counter-reset:o">${order.map((id, i) => `<li><span class="av" style="background:${i ? "var(--line)" : "var(--gold)"};color:${i ? "var(--ink)" : "#14213d"}">${i + 1}</span>${esc(names[id])}</li>`).join("")}</ol>
-  <p class="note">Cada um, na ordem, fala uma dica sobre a palavra sem entregar demais.</p></div>`;
+  <ol class="players">${order.map((id, i) => `<li style="${i < cur ? "opacity:.45" : i === cur ? "outline:3px solid var(--gold)" : ""}"><span class="av" style="background:${i === cur ? "var(--gold)" : "var(--line)"};color:${i === cur ? "#14213d" : "var(--ink)"}">${i < cur ? "✓" : i + 1}</span>${esc(names[id])}${i === cur ? ' <span class="pill" style="background:var(--gold);color:#14213d">falando</span>' : ""}</li>`).join("")}</ol>
+  <p class="note">Cada um, na ordem, fala uma dica sobre a palavra sem entregar demais. Quem terminar toca em PRÓXIMO.</p></div>`;
 }
 
 /* ---------- resultado (igual nos dois modos) ---------- */
@@ -2729,15 +2731,20 @@ const Local = {
     L.talkN++;
     const order = shuffle(L.ids());
     const names = Object.fromEntries(L.names.map((n, i) => [String(i), n]));
+    let cur = 0;
     scrollTo(0, 0);
     app.innerHTML = `
     <div class="top"><button class="alt small" id="back">Sair</button><h3>Hora de falar</h3></div>
-    ${orderHTML(order, names, L.talkN)}
     ${L.s.secs ? `<div class="timer" id="tm"></div>` : ""}
-    <button id="vt">Todos falaram</button>`;
+    <div id="turnbox" style="display:grid;gap:12px"></div>`;
+    const draw = () => {
+      $("#turnbox").innerHTML = `<p class="note" style="font-size:17px">Vez de <b style="color:var(--gold)">${esc(names[order[cur]])}</b> falar.</p>
+        <button class="next" id="nxt">PRÓXIMO</button>${orderHTML(order, names, L.talkN, cur)}`;
+      $("#nxt").onclick = () => { vibe(20); cur++; if (cur >= order.length) { stopTimer(); L.votes = {}; L.turn = 0; L.votePass(); } else draw(); };
+    };
+    draw();
     $("#back").onclick = () => L.setup();
     runTimer($("#tm"), L.s.secs);
-    $("#vt").onclick = () => L.choice();
   },
   choice() {
     stopTimer();
@@ -2832,7 +2839,7 @@ const Host = {
   say(id, text) {
     const H = this, p = H.players.find(p => p.id === id);
     text = String(text || "").trim().slice(0, 200);
-    if (!p || !text || H.s.chat === "voice") return;
+    if (!p || !text || !["text", "both"].includes(H.s.chat)) return;
     const m = { id: p.id, name: p.name, c: p.c, text };
     H.chat.push(m); if (H.chat.length > 60) H.chat.shift();
     for (const k in H.conns) { try { H.conns[k].open && H.conns[k].send({ t: "chat", m }); } catch {} }
@@ -2878,7 +2885,8 @@ const Host = {
     if (m.t === "vote" && H.phase === "vote" && H.has(c.peer) && H.has(m.target) && m.target !== c.peer) { H.votes[c.peer] = m.target; H.checkVotes(); }
     if (m.t === "color" && H.phase === "lobby") H.setColor(c.peer, +m.c);
     if (m.t === "say") H.say(c.peer, m.text);
-    if (m.t === "voice") { const p = H.players.find(p => p.id === c.peer); if (p) { p.voice = !!m.on && H.s.chat !== "text"; H.sync(); } }
+    if (m.t === "next") H.pass(c.peer);
+    if (m.t === "voice") { const p = H.players.find(p => p.id === c.peer); if (p) { p.voice = !!m.on && ["voice", "both"].includes(H.s.chat); H.sync(); } }
     if (m.t === "ready" && H.phase === "result" && H.has(c.peer)) { H.ready[c.peer] = true; H.sync(); }
     if (m.t === "choice" && H.phase === "choice" && H.has(c.peer) && (m.v === "d" || m.v === "c")) { H.choices[c.peer] = m.v; H.checkChoices(); }
   },
@@ -2890,13 +2898,23 @@ const Host = {
     else { const p = H.players.find(p => p.id === id); if (p) { p.off = true; p.voice = false; } }
     H.sync();
     if (H.phase === "vote") H.checkVotes(); else if (H.phase === "choice") H.checkChoices();
+    else if (H.phase === "play" && H.order[H.turn] === id) H.pass(id);
   },
   live() { return this.players.filter(p => !p.off); },
   newTalk() {
     const H = this;
-    H.talk++; H.order = shuffle(H.live().map(p => p.id));
+    H.talk++; H.order = shuffle(H.live().map(p => p.id)); H.turn = 0;
     H.endAt = H.s.secs ? Date.now() + H.s.secs * 1000 : 0;
     H.phase = "play";
+  },
+  /* passa a vez; depois do último, abre a votação do impostor */
+  pass(from) {
+    const H = this;
+    if (H.phase !== "play" || (from !== "host-skip" && H.order[H.turn] !== from)) return;
+    H.turn++;
+    while (H.turn < H.order.length && (H.players.find(p => p.id === H.order[H.turn]) || { off: true }).off) H.turn++;
+    if (H.turn >= H.order.length) { H.phase = "vote"; H.votes = {}; stopTimer(); }
+    H.sync();
   },
   begin() {
     const H = this;
@@ -2922,7 +2940,7 @@ const Host = {
   },
   view(id) {
     const H = this, r = H.round;
-    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off, pts: p.pts, c: p.c, voice: !!p.voice })), chat: H.s.chat || "both", hostPeer: H.peer && H.peer.id, you: id, n: H.n, total: H.total || H.s.rounds, matchOn: !!H.matchOn, talk: H.talk, hint: H.s.hint, secs: H.s.secs };
+    const v = { t: "state", phase: H.phase, code: H.code, players: H.players.map(p => ({ id: p.id, name: p.name, off: !!p.off, pts: p.pts, c: p.c, voice: !!p.voice })), chat: H.s.chat || "both", hostPeer: H.peer && H.peer.id, you: id, turn: H.turn || 0, n: H.n, total: H.total || H.s.rounds, matchOn: !!H.matchOn, talk: H.talk, hint: H.s.hint, secs: H.s.secs };
     if (r && H.phase !== "lobby") {
       v.role = { impostor: r.impostors.includes(id), cat: r.cat, word: r.impostors.includes(id) ? "" : r.word };
       v.order = H.order; v.left = H.endAt ? H.endAt - Date.now() : 0;
@@ -2947,9 +2965,11 @@ const Host = {
       host: true,
       settings: H.s,
       onSay: t => H.say("host", t),
-      onVoice: on => { H.players[0].voice = on && H.s.chat !== "text"; H.sync(); },
+      onVoice: on => { H.players[0].voice = on && ["voice", "both"].includes(H.s.chat); H.sync(); },
       onStart: () => H.begin(),
       onTalked: () => { H.phase = "choice"; H.choices = {}; stopTimer(); H.sync(); },
+      onPass: () => H.pass("host"),
+      onSkip: () => H.pass("host-skip"),
       onChoice: x => { H.choices.host = x; H.checkChoices(); },
       onForceChoice: () => H.checkChoices(true),
       onVote: t => { H.votes.host = t; H.checkVotes(); },
@@ -3018,6 +3038,7 @@ const Guest = {
       onColor: c => { store.set("color", c); G.c.send({ t: "color", c }); },
       onReady: () => G.c.send({ t: "ready" }),
       onSay: t => G.c.send({ t: "say", text: t }),
+      onPass: () => G.c.send({ t: "next" }),
       onVoice: on => G.c.send({ t: "voice", on }),
       onLeave: () => { G.done = true; Chat.reset(); try { G.c.close(); G.peer.destroy(); } catch {} home(); },
     });
@@ -3038,7 +3059,7 @@ function qrSVG(text) {
    CHAT DA SALA: texto e/ou voz (o criador escolhe)
    Texto passa pelo criador; voz vai direto entre os celulares (WebRTC).
    ====================================================== */
-const CHAT_MODES = { both: "Voz e texto", text: "Só texto", voice: "Só voz" };
+const CHAT_MODES = { off: "Sem chat", voice: "Só voz", text: "Só texto", both: "Voz e texto" };
 const Chat = {
   log: [], unread: 0, open: false, mode: "both", h: null, v: null,
   stream: null, calls: {}, muted: false, inVoice: false, peer: null,
@@ -3055,11 +3076,12 @@ const Chat = {
     this.v = v; this.h = h; this.mode = v.chat || "both";
     if (!this.hasVoice() && this.inVoice) this.leaveVoice(true);
     if (this.inVoice) this.syncCalls();
+    if (this.mode === "off") { this.open = false; $("#chatbtn").hidden = true; $("#chat").hidden = true; document.body.classList.remove("ch"); return; }
     $("#chatbtn").hidden = false; document.body.classList.add("ch");
     this.paint();
   },
-  hasText() { return this.mode !== "voice"; },
-  hasVoice() { return this.mode !== "text"; },
+  hasText() { return this.mode === "text" || this.mode === "both"; },
+  hasVoice() { return this.mode === "voice" || this.mode === "both"; },
   load(list) { this.log = (list || []).slice(-60); this.paint(); },
   add(m) {
     this.log.push(m); if (this.log.length > 60) this.log.shift();
@@ -3205,17 +3227,28 @@ const Room = {
     }
 
     if (v.phase === "play") {
-      if (same) return; // não refaz a carta quando só muda a lista
+      const cur = v.order[v.turn], mine = cur === v.you;
+      const turnHTML = `${mine ? `<button class="next" id="nxt">PRÓXIMO</button><p class="note">É a sua vez de falar. Quando terminar, toque em PRÓXIMO.</p>`
+          : `<p class="note" style="font-size:17px">Vez de <b style="color:var(--gold)">${esc(names[cur] || "")}</b> falar.</p>`}
+        ${orderHTML(v.order, names, v.talk, v.turn)}
+        ${h.host && !mine ? `<button class="alt small" id="skip">Pular a vez de ${esc(names[cur] || "")}</button>` : ""}`;
+      const bindTurn = () => {
+        const b = $("#nxt"); if (b) b.onclick = () => { b.disabled = true; vibe(20); h.onPass(); };
+        const k = $("#skip"); if (k) k.onclick = h.onSkip;
+      };
+      if (same) { // não refaz a carta: só atualiza de quem é a vez
+        const tb = $("#turnbox");
+        if (tb && tb.dataset.t !== String(v.turn)) { tb.dataset.t = v.turn; tb.innerHTML = turnHTML; bindTurn(); if (mine) vibe([60, 40, 60]); }
+        return;
+      }
       vibe(60);
       app.innerHTML = `
       <div class="top">${leave}<h3>Rodada ${v.n}/${v.total}</h3><span class="pill">sala ${esc(v.code)}</span></div>
       ${revealCard(v.role, v.hint)}
-      ${orderHTML(v.order, names, v.talk)}
       ${v.secs ? `<div class="timer" id="tm"></div>` : ""}
-      ${h.host ? `<button id="vs">Todos falaram</button>` : `<p class="note">Quando todos falarem, quem criou a sala abre a votação.</p>`}`;
-      bindLeave(); bindReveal(v.role.impostor);
+      <div id="turnbox" data-t="${v.turn}" style="display:grid;gap:12px">${turnHTML}</div>`;
+      bindLeave(); bindReveal(v.role.impostor); bindTurn();
       runTimer($("#tm"), v.secs, v.left ? Date.now() + v.left : 0);
-      if (h.host) $("#vs").onclick = h.onTalked;
       return;
     }
 
